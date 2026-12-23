@@ -154,10 +154,6 @@ function addVector({layer: key, available, min_zoom: minZoom, detail_zoom: detai
       opacity: 0.92, zIndex: 1});
     map.addLayer(coverLayer);
   }
-  const caption = document.createElement('div');
-  caption.className = 'land-modes';
-  caption.textContent = '土地圖層 · 擇一顯示';
-  byId('layerlist').append(caption);
   addLayer('landcover', {title: '土地覆蓋 · 2020', color: '#4b9f65', hint: '已開啟 · 10 公尺網格'},
     !!raster, raster ? [raster] : []);
   addLayer(key, config, available, [source], detailZoom);
@@ -173,9 +169,7 @@ async function initLayers() {
     ]);
     coverInfo = cover;
     list.filter(item => layerNames.includes(item.layer)).forEach(addVector);
-    const count = [...controls.values()].filter(item => !item.input.disabled).length;
-    connection.textContent = count + ' / ' + controls.size + ' 圖層可用';
-    connection.classList.toggle('ready', count === controls.size);
+    connection.textContent = '';
     updateLegend(true);
   } catch (error) {
     console.error(error);

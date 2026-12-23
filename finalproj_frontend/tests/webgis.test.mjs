@@ -31,10 +31,12 @@ test('Kalimantan map, analysis and failure handling', async t => {
 
   const provinces = tile('provinces');
   await page.goto(url, {waitUntil: 'domcontentloaded'});
-  await page.getByText('8 / 8 圖層可用').waitFor();
+  await page.locator('#layerlist input').first().waitFor({state: 'attached'});
   await provinces;
   await click('圖層');
-  assert.equal(await page.getByRole('checkbox').count(), 8);
+  assert.equal(await page.locator('#connection').textContent(), '');
+  assert.equal(await page.getByText('土地圖層 · 擇一顯示').count(), 0);
+  assert.equal(await page.locator('#layerlist input:enabled').count(), 8);
   assert.equal(await page.locator('#layerlist button').count(), 0);
   await click('野火分析');
   assert.ok(await page.getByRole('button', {name: '估算損失'}).isDisabled());
@@ -180,7 +182,7 @@ test('overview and individual features use the map zoom and respond to the layer
     if (r.url().includes('/api/v1/tiles/') && !r.ok()) errors.push(r.url());
   });
   await page.goto(url);
-  await page.getByText('8 / 8 圖層可用').waitFor();
+  await page.locator('#layerlist input').first().waitFor({state: 'attached'});
   const map = page.locator('#map');
   const rendered = page.locator('#map .ol-layers');
   assert.ok((await map.boundingBox()).height > 650);
@@ -239,7 +241,7 @@ test('land cover, OSM and combined legend follow the visible layers', async t =>
     if (r.url().includes('/api/') && !r.ok()) errors.push(r.url());
   });
   await page.goto(url);
-  await page.getByText('8 / 8 圖層可用').waitFor();
+  await page.locator('#layerlist input').first().waitFor({state: 'attached'});
   const click = name => page.getByRole('button', {name, exact: true}).click();
   const layer = name => page.getByRole('checkbox', {name, exact: true});
   const legend = page.locator('#legend');
