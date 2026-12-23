@@ -26,8 +26,9 @@ function setSelection(feature) {
   for (const id of ['clear', 'impact', 'intersect']) byId(id).disabled = !feature;
   byId('selection').textContent = feature
     ? '圈選面積約 ' + number(ol.sphere.getArea(feature.getGeometry()) / 10000) + ' 公頃'
-    : '請先放大至研究地點，或載入南加里曼丹市區範例。';
+    : '從「編輯」繪製多邊形或載入範例。';
   setHint(feature ? '範圍已選取，可估算損失或查詢交集。' : '已清除分析範圍。');
+  showPanel(feature ? 'analysis' : null);
   byId('analysis').scrollTop = 0;
 }
 
@@ -38,8 +39,7 @@ function drawFeature() {
     return;
   }
   closePopup();
-  byId('sidebar').hidden = true;
-  byId('btn-layers').setAttribute('aria-expanded', 'false');
+  showPanel(null);
   byId('draw').textContent = '取消繪製';
   setHint('點選至少三個頂點，雙擊或點回起點完成。Esc 取消。');
   mouseInteraction = new ol.interaction.Draw({type: 'Polygon', stopClick: true});
@@ -58,6 +58,7 @@ function loadExample() {
 }
 
 function measure(action) {
+  showPanel(null);
   stopDrawing();
   if (action === 'delete') {
     measurements.clear();

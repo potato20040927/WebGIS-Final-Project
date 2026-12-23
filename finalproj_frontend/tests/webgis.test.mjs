@@ -12,6 +12,10 @@ test('Kalimantan map, analysis and failure handling', async t => {
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(12000);
   const click = name => page.getByRole('button', {name, exact: true}).click();
+  const edit = async name => {
+    await click('編輯 ▾');
+    await click(name);
+  };
   const output = page.locator('#output');
   const check = async text => {
     try {
@@ -31,14 +35,15 @@ test('Kalimantan map, analysis and failure handling', async t => {
   await provinces;
   await click('圖層');
   assert.equal(await page.getByRole('checkbox').count(), 6);
-  await click('圖層');
+  await click('野火分析');
   assert.ok(await page.getByRole('button', {name: '估算損失'}).isDisabled());
+  await click('關閉分析');
 
   const bounds = await page.locator('#map').boundingBox();
   const point = (dx, dy) => page.mouse.click(bounds.x + bounds.width / 2 + dx,
     bounds.y + bounds.height / 2 + dy);
   // Draw at the initial regional zoom, where even a small box exceeded the old limit.
-  await click('繪製多邊形');
+  await edit('繪製多邊形');
   for (const [dx, dy] of [[-26, -26], [26, -26], [26, 26], [-26, 26], [-26, -26]]) {
     await point(dx, dy);
   }
@@ -51,9 +56,12 @@ test('Kalimantan map, analysis and failure handling', async t => {
   assert.ok((await large.json()).results.landuse);
   await check('已計價資產潛在損失');
 
+  await edit('載入範例');
+  await click('圖層');
   const buildings = tile('buildings');
-  await click('載入範例');
+  await page.getByRole('checkbox', {name: '建築'}).check();
   await buildings;
+  await click('野火分析');
   const sample = page.waitForResponse(r => r.url().endsWith('/analysis/impact'));
   await click('估算損失');
   const sampleResponse = await sample;
@@ -76,8 +84,8 @@ test('Kalimantan map, analysis and failure handling', async t => {
   const feature = await (await details).json();
   await page.getByText('#' + feature.id, {exact: false}).waitFor();
   await click('關閉');
-  await click('清除範圍');
-  await click('繪製多邊形');
+  await edit('清除範圍');
+  await edit('繪製多邊形');
   for (const [dx, dy] of [[-70, -60], [70, -60], [70, 60], [-70, 60], [-70, -60]]) {
     await point(dx, dy);
   }
@@ -113,12 +121,13 @@ test('Kalimantan map, analysis and failure handling', async t => {
   await click('估算損失');
   await check('空間資料暫時無法查詢。');
   assert.equal(await output.locator('.total').count(), 0);
-  await click('清除範圍');
+  await edit('清除範圍');
+  await click('野火分析');
   assert.ok(await page.getByRole('button', {name: '估算損失'}).isDisabled());
   await page.unroute('**/analysis/impact');
 
   await page.setViewportSize({width: 390, height: 844});
-  await click('載入範例');
+  await edit('載入範例');
   await click('估算損失');
   await check('154,881,588,977 IDR');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -128,9 +137,59 @@ test('Kalimantan map, analysis and failure handling', async t => {
   await page.mouse.click(mobileMap.x + 90, mobileMap.y + 140);
   await page.mouse.click(mobileMap.x + 180, mobileMap.y + 220);
   await page.getByText('長度約').waitFor();
+  await click('野火分析');
   await check('154,881,588,977 IDR');
-  await click('繪製多邊形');
+  await edit('繪製多邊形');
   await page.keyboard.press('Escape');
+  await click('野火分析');
   await check('154,881,588,977 IDR');
+  assert.deepEqual(errors, []);
+});
+
+test('overview and individual features use the map zoom and respond to the layer switches', async t => {
+  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL || undefined});
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport: {width: 1280, height: 800}});
+  page.setDefaultTimeout(18000);
+  const click = name => page.getByRole('button', {name, exact: true}).click();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('response', r => {
+    if (r.url().includes('/api/v1/tiles/') && !r.ok()) errors.push(r.url());
+  });
+  await page.goto(url);
+  await page.getByText('6 / 6 圖層可用').waitFor();
+  const map = page.locator('#map');
+  const rendered = page.locator('#map .ol-layers');
+  assert.ok((await map.boundingBox()).height > 650);
+  assert.ok(await page.locator('#analysis').isHidden());
+  const layers = [
+    ['土地使用 · OSM', 'landuse', 14], ['道路', 'roads', 15],
+    ['設施', 'pois', 17], ['建築', 'buildings', 17], ['歷史火點', 'fire_events', 12],
+  ];
+  for (const [label, key, detail] of layers) {
+    await click('全區');
+    await click('圖層');
+    const zoom = Number((await page.locator('#zoom').innerText()).split('Z')[1]);
+    const checkbox = page.getByRole('checkbox', {name: label, exact: true});
+    const status = page.locator('.layer-row').filter({has: checkbox}).locator('small');
+    const tileAt = z => page.waitForResponse(r =>
+      r.url().includes('/api/v1/tiles/' + key + '/' + z + '/') && r.status() === 200);
+    await page.waitForLoadState('networkidle');
+    const before = await rendered.screenshot();
+    const overview = tileAt(zoom);
+    await checkbox.check();
+    assert.ok((await (await overview).body()).length > 0);
+    await status.filter({hasText: /已開啟|起顯示細節/}).waitFor();
+    assert.ok(!before.equals(await rendered.screenshot()), label + ' should change the map');
+    await checkbox.uncheck();
+    assert.ok(!await checkbox.isChecked());
+    const individual = tileAt(detail);
+    await click('定位' + label);
+    assert.ok((await (await individual).body()).length > 0);
+    await click('圖層');
+    assert.ok(await checkbox.isChecked());
+    await checkbox.uncheck();
+  }
   assert.deepEqual(errors, []);
 });

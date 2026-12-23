@@ -79,3 +79,26 @@ async def test_snapshot_tile(client, layer, xyz):
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/vnd.mapbox-vector-tile"
     assert layer.encode() in response.content
+
+
+@pytest.mark.parametrize("layer,detail_zoom", [
+    ("landuse", 5), ("roads", 10), ("pois", 13), ("buildings", 13), ("fire_events", 9),
+])
+async def test_regional_overview_and_detail(client, layer, detail_zoom):
+    from sqlalchemy import text
+
+    with database.engine.connect() as conn:
+        if not conn.scalar(text("SELECT to_regclass('catalog.imports')")):
+            pytest.skip("Data migrations have not been applied")
+    info = next(row for row in (await client.get("/api/v1/layers")).json() if row["layer"] == layer)
+    if not info["available"]:
+        pytest.skip(f"{layer} has not been imported")
+    assert info["min_zoom"] == 5 and info["detail_zoom"] == detail_zoom
+    overview = await client.get(f"/api/v1/tiles/{layer}/6/52/32.pbf")
+    assert overview.status_code == 200 and layer.encode() in overview.content
+    assert (b"cluster_count" in overview.content) == (layer in {"buildings", "fire_events"})
+    assert (await client.get(f"/api/v1/tiles/{layer}/4/13/8.pbf")).status_code == 204
+    if layer in {"buildings", "fire_events"}:
+        xyz = "13/6703/4171" if layer == "buildings" else "9/418/255"
+        detail = await client.get(f"/api/v1/tiles/{layer}/{xyz}.pbf")
+        assert detail.status_code == 200 and b"cluster_count" not in detail.content

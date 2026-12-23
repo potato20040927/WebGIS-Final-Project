@@ -19,18 +19,22 @@ Geometry = Literal["MultiPolygon", "MultiLineString", "Point"]
 class Source:
     table: str
     geometry: Geometry
-    min_zoom: int
+    detail_zoom: int
     attributes: str
+
+    @property
+    def min_zoom(self) -> int:
+        return min(5, self.detail_zoom)
 
 
 # SQL identifiers come exclusively from this registry. The two views group
 # multiple classifications of the same geometry under the same public ID.
 SOURCES: dict[Layer, Source] = {
     "provinces": Source("spatial.provinces", "MultiPolygon", 0, "name, shape_id"),
-    "landuse": Source("spatial.landuse_features", "MultiPolygon", 7, "osm_id, classes, source_ids"),
+    "landuse": Source("spatial.landuse_features", "MultiPolygon", 5, "osm_id, classes, source_ids"),
     "roads": Source("spatial.roads", "MultiLineString", 10,
                     "osm_id, code, fclass, name, ref, oneway, maxspeed, layer, bridge, tunnel"),
-    "pois": Source("spatial.poi_features", "MultiPolygon", 9, "osm_id, classes, source_ids"),
+    "pois": Source("spatial.poi_features", "MultiPolygon", 13, "osm_id, classes, source_ids"),
     "buildings": Source("spatial.buildings", "MultiPolygon", 13, "osm_id, code, fclass, name, building_type"),
     "fire_events": Source("spatial.fire_events", "Point", 9, "observed_at_utc, frp_mw"),
 }
@@ -55,6 +59,7 @@ class LayerInfo(BaseModel):
     layer: Layer
     geometry_type: Geometry
     min_zoom: int
+    detail_zoom: int
     available: bool
 
 
@@ -64,6 +69,7 @@ def list_layers() -> list[LayerInfo]:
         available = imported_layers(conn)
     return [
         LayerInfo(layer=key, geometry_type=source.geometry, min_zoom=source.min_zoom,
+                  detail_zoom=source.detail_zoom,
                   available=key in available)
         for key, source in SOURCES.items()
     ]
