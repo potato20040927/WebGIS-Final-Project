@@ -27,10 +27,10 @@ function resultRow(label, value, detail) {
   if (detail) line('small', detail);
 }
 
-function showImpact({price_year, currency, total_loss, results, warnings}, structuresOnly) {
+function showImpact({price_year, currency, total_loss, results, warnings, rates}, structuresOnly) {
   const {buildings, roads, landuse, pois, fire_events} = results;
   line('h2', structuresOnly ? '全燒情境 · 建築與道路小計' : '全燒情境 · 已計價資產潛在損失');
-  if (structuresOnly) line('p', '本次未估算農作物與油棕，金額不含農地損失。', 'warning');
+  if (structuresOnly) line('p', '本次金額不含假設林地、農作物與油棕的損失。', 'warning');
   line('div', number(total_loss) + ' ' + currency, 'total');
   line('small', price_year + ' 年單價 · 以下金額均為印尼盾');
   resultRow('建築', number(buildings.loss),
@@ -38,8 +38,15 @@ function showImpact({price_year, currency, total_loss, results, warnings}, struc
   resultRow('計價道路', number(roads.loss),
     number(roads.count) + ' 段 · ' + number(roads.affected_length_m) + ' m · 排除 ' + number(roads.excluded_count) + ' 段');
   if (!structuresOnly) {
-    resultRow('農作物與油棕', landuse.priced_area_ha ? number(landuse.loss) : '無計價面積',
-      '2020 土地覆蓋網格 · 計價 ' + number(landuse.priced_area_ha) + ' ha');
+    const trees = landuse.classes.find(item => item.pricing_assumption === 'trees_as_natural_forest');
+    const crops = landuse.classes.filter(item => ['cropland', 'oil_palm'].includes(item.category));
+    const cropArea = crops.reduce((sum, item) => sum + item.area_ha, 0);
+    const cropLoss = crops.reduce((sum, item) => sum + item.loss, 0);
+    resultRow('假設林地', trees ? number(trees.loss) : '無計價面積',
+      trees ? '全部樹木 ' + formatHa(trees.area_ha) + ' · 天然林單價 ' +
+        number(rates.land_idr_per_ha.natural_forest) + ' IDR/ha' : '2020 土地覆蓋網格 · 樹木 0 ha');
+    resultRow('農作物與油棕', cropArea ? number(cropLoss) : '無計價面積',
+      '2020 土地覆蓋網格 · 計價 ' + formatHa(cropArea));
     line('small', '未計價 ' + number(landuse.unpriced_area_ha) + ' ha · 無資料 ' + number(landuse.nodata_area_ha) + ' ha');
     line('p', '另有 ' + number(pois.count) + ' 處設施、' + number(fire_events.count) + ' 筆歷史火點，均不加價。');
     showLandUse(landuse);
@@ -56,7 +63,7 @@ function showIntersection({results}) {
     if (item.affected_length_m != null) detail = number(item.affected_length_m) + ' m';
     resultRow(layers[key].title, number(item.count) + ' 筆', detail);
   }
-  line('p', '交集含所有道路及 OSM 土地使用。估價只採符合條件的道路，農地則採 2020 年土地覆蓋網格。');
+  line('p', '交集含所有道路及 OSM 土地使用。估價只採符合條件的道路，土地採 2020 年網格，所有樹木按天然林單價估算。');
   line('small', '歷史火點為 2022–2026 年各年 8–10 月觀測。');
 }
 

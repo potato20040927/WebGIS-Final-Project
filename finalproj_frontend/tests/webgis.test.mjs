@@ -61,6 +61,13 @@ test('Kalimantan map, analysis and failure handling', async t => {
 
   await edit('載入農林範例');
   await click('估算損失');
+  await check('3,262,044,761,583 IDR');
+  const forest = output.locator('.result').filter({hasText: '假設林地'});
+  assert.equal(await forest.locator('strong').innerText(), '476,330,442,409');
+  const crops = output.locator('.result').filter({hasText: '農作物與油棕'});
+  assert.equal(await crops.locator('strong').innerText(), '2,003,335,255,959');
+  await check('全部樹木 5,217.4 ha');
+  if (process.env.FOREST_SCREENSHOT) await page.screenshot({path: process.env.FOREST_SCREENSHOT});
   const trees = output.locator('.land-use details[open]');
   await trees.getByText('果園（名稱提及油棕）', {exact: true}).waitFor();
   await trees.getByText('森林', {exact: true}).waitFor();
@@ -137,7 +144,7 @@ test('Kalimantan map, analysis and failure handling', async t => {
   assert.deepEqual(retried.layers, ['buildings', 'roads']);
   assert.deepEqual(retried.geometry, geometry);
   await check('建築與道路小計');
-  await check('金額不含農地損失');
+  await check('本次金額不含假設林地、農作物與油棕的損失');
 
   await page.route('**/analysis/impact', route => route.fulfill({
     status: 503, json: {detail: '空間資料暫時無法查詢。'},
