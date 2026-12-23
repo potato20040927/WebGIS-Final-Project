@@ -1,2 +1,4 @@
-docker build -t webgishwvi image/
-docker run -i --rm --name specialhwvi -p 21822:80 webgishwvi
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+exec docker compose up -d --build frontend

@@ -1,76 +1,93 @@
-// 圖形轉成 Turf 可用的 GeoJSON（Turf 吃的是經緯度 EPSG:4326）
+const number = value => value.toLocaleString('zh-TW', {maximumFractionDigits: 2});
+const output = byId('output');
+const introduction = output.cloneNode(true);
+let analysisQuery;
+
 function toGeoJSON(feature) {
-    return new ol.format.GeoJSON().writeFeatureObject(feature, {
-        dataProjection: 'EPSG:4326',
-        featureProjection: map.getView().getProjection()   // 自動取得地圖目前的座標系
+  return new ol.format.GeoJSON().writeGeometryObject(feature.getGeometry(), {
+    // Strip sub-millimetre round-trip noise from Web Mercator before clipping.
+    dataProjection: 'EPSG:4326', featureProjection: view.getProjection(), decimals: 9,
+  });
+}
+
+function line(tag, text, className = '') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  output.append(node);
+}
+
+function resultRow(label, value, detail) {
+  const row = document.createElement('div');
+  row.className = 'row result';
+  const amount = document.createElement('strong');
+  amount.textContent = value;
+  row.append(label, amount);
+  output.append(row);
+  if (detail) line('small', detail);
+}
+
+function showImpact({price_year, currency, total_loss, results, warnings}) {
+  const {buildings, roads, landuse, pois, fire_events} = results;
+  line('h2', '全燒情境 · 已計價資產潛在損失');
+  line('div', number(total_loss) + ' ' + currency, 'total');
+  line('small', price_year + ' 年單價 · 以下金額均為印尼盾');
+  resultRow('建築', number(buildings.loss),
+    number(buildings.count) + ' 棟 · 圈內占地 ' + number(buildings.affected_area_m2) + ' m²');
+  resultRow('計價道路', number(roads.loss),
+    number(roads.count) + ' 段 · ' + number(roads.affected_length_m) + ' m · 排除 ' + number(roads.excluded_count) + ' 段');
+  resultRow('農作物與油棕', landuse.priced_area_ha ? number(landuse.loss) : '無計價面積',
+    '2020 土地覆蓋網格 · 計價 ' + number(landuse.priced_area_ha) + ' ha');
+  line('small', '未計價 ' + number(landuse.unpriced_area_ha) + ' ha · 無資料 ' + number(landuse.nodata_area_ha) + ' ha');
+  line('p', '另有 ' + number(pois.count) + ' 處設施、' + number(fire_events.count) + ' 筆歷史火點，均不加價。');
+  warnings.forEach(message => line('p', message, 'warning'));
+}
+
+function showIntersection({results}) {
+  line('h2', '向量圖層交集');
+  for (const key of layerNames) {
+    const item = results[key];
+    let detail = '';
+    if (item.affected_area_m2 != null) detail = number(item.affected_area_m2) + ' m²';
+    if (item.affected_length_m != null) detail = number(item.affected_length_m) + ' m';
+    resultRow(layers[key].title, number(item.count) + ' 筆', detail);
+  }
+  line('p', '交集含所有道路及 OSM 土地使用。估價只採符合條件的道路，農地則採 2020 年土地覆蓋網格。');
+  line('small', '歷史火點為 2022–2026 年各年 8–10 月觀測。');
+}
+
+function resetResults() {
+  analysisQuery?.abort();
+  output.replaceChildren(...introduction.cloneNode(true).childNodes);
+}
+
+async function analyze(mode) {
+  stopDrawing();
+  const feature = drawSource.getFeatures()[0];
+  if (!feature) return;
+  analysisQuery?.abort();
+  analysisQuery = new AbortController();
+  const {signal} = analysisQuery;
+  output.replaceChildren();
+  line('p', '正在分析圈選範圍…');
+  setHint('點選地圖上的圖徵可查看屬性。');
+  try {
+    const result = await request('/analysis/' + mode, {
+      method: 'POST', signal,
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        geometry: toGeoJSON(feature), layers: layerNames, include_feature_ids: false,
+      }),
     });
+    if (signal.aborted) return;
+    output.replaceChildren();
+    if (mode === 'impact') showImpact(result);
+    else showIntersection(result);
+  } catch (error) {
+    if (signal.aborted) return;
+    output.replaceChildren();
+    line('h2', '分析未完成');
+    line('p', error.message, 'warning');
+    line('p', '請確認後端連線，或縮小範圍再試。');
+  }
 }
-
-function typeFilter(types) {
-    return function (feature) {
-        return types.includes(feature.getGeometry().getType());
-    };
-}
-
-
-function measureDistance(){
-     clearAll();
-
-    selectInteraction = new ol.interaction.Select({
-        hitTolerance: 5,
-        toggleCondition: ol.events.condition.always,
-        filter: typeFilter(['Point']),
-    });
-
-    selectInteraction.on('select', function(){
-        const feats = selectInteraction.getFeatures().getArray();
-        if(feats.length < 2) return;
-        selectInteraction.setActive(false); 
-
-        const distKM = turf.distance(toGeoJSON(feats[0]), toGeoJSON(feats[1]), { units: 'kilometers' });
-        setHint(`直線距離：${distKM.toFixed(3)} km`);
-    })
-    map.addInteraction(selectInteraction);
-
-}
-
-function measureLength(){
-    clearAll();
-
-    selectInteraction = new ol.interaction.Select({
-        hitTolerance: 5,
-        filter: typeFilter(['LineString', 'MultiLineString']),
-    });
-
-    selectInteraction.on('select', function(){
-        const feats = selectInteraction.getFeatures().getArray();
-        if(feats.length < 1) return;
-        selectInteraction.setActive(false); 
-
-        const lengthKM = turf.length(toGeoJSON(feats[0]),{ units: 'kilometers' });
-        setHint(`線段長度：${lengthKM.toFixed(3)} km`);
-    })
-    map.addInteraction(selectInteraction);
-}
-
-function measureArea(){
-    clearAll();
-
-    selectInteraction = new ol.interaction.Select({
-        hitTolerance: 5,
-        filter: typeFilter(['Polygon', 'MultiPolygon'])
-    });
-
-    selectInteraction.on('select', function(){
-        const feats = selectInteraction.getFeatures().getArray();
-        if(feats.length < 1) return;
-        selectInteraction.setActive(false); 
-
-        const area = turf.area(toGeoJSON(feats[0]));
-        setHint(`區塊面積：${area.toFixed(3)} m^2`);
-    })
-    map.addInteraction(selectInteraction);
-}
-
-
-

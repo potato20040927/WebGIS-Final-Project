@@ -1,64 +1,40 @@
-//切換側邊欄的顯示和隱藏
-function toggleSidebar(){
-  document.getElementById('sidebar').toggleAttribute('hidden');
+function setHint(text) {
+  byId('status').textContent = text;
 }
 
-//設定狀態欄的文字
-function setHint(text){
-  document.getElementById('status').textContent = text;
+function toggleSidebar() {
+  const hidden = byId('sidebar').toggleAttribute('hidden');
+  byId('btn-layers').setAttribute('aria-expanded', String(!hidden));
 }
 
-function toggleMenu(menu){
-   const wasOpen = menu.classList.contains('open');
-   closeMenus();
-   if(!wasOpen) menu.classList.add('open')
+byId('btn-layers').onclick = toggleSidebar;
+byId('home').onclick = () => { stopDrawing(); fitRegion(); setHint('加里曼丹五省全區'); };
+byId('draw').onclick = drawFeature;
+byId('example').onclick = loadExample;
+byId('clear').onclick = () => setSelection(null);
+byId('impact').onclick = () => analyze('impact');
+byId('intersect').onclick = () => analyze('intersect');
 
-}
-
-//關閉所有目前打開的menu
-function closeMenus(){
-  document.querySelectorAll('.menu.open').forEach(m => m.classList.remove('open'));
-}
-
-
-//主要UI控制程序
-function bindUI() {
-  document.getElementById('btn-layers').addEventListener('click', toggleSidebar);
-
-  // 下拉選單：點按鈕開關，點到別處就關閉
-  document.querySelectorAll('.menu-btn').forEach(btn => {
-    const menu = btn.parentElement;
-    if (!menu.querySelector('.dropdown')) return;      // 如果沒有下拉選單就直接跳過
-    btn.addEventListener('click', () => toggleMenu(menu));
-  });
-
-
-  // 選項：事件委派，統一用 data-action 分派
-  document.getElementById('toolbar').addEventListener('click', e => {
-    const action = e.target.dataset.action;
-    if (!action) return;
-    closeMenus();
-    startAction(action);
-  });
-}
-
-function startAction(action) {
-  const info = {
-    add: '點選地圖創建圖徵',
-    delete: '點選圖徵並按鍵盤delete刪除',
-    distance: '點選兩個點圖徵以計算其直線距離',
-    length:'點選一個線段圖徵以計算其長度',
-    area: '點選一個面圖徵以計算其面積',
-  };
-  const func = {
-    add: drawFeature,
-    delete: deleteFeature,
-    distance:measureDistance,
-    length: measureLength,
-    area: measureArea,
+byId('measure').onclick = event => {
+  const action = event.target.dataset.action;
+  if (action) measure(action);
+};
+document.addEventListener('click', event => {
+  if (event.target.tagName !== 'SUMMARY') byId('measure').open = false;
+  if (!event.target.closest('#sidebar, #btn-layers') && !byId('sidebar').hidden) toggleSidebar();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    stopDrawing();
+    byId('measure').open = false;
+    if (!byId('sidebar').hidden) toggleSidebar();
+    setHint('回到地圖瀏覽模式。');
   }
-  setHint(info[action]);
-  func[action]();
-}
+});
 
-$(bindUI);
+function updateZoom() {
+  byId('zoom').textContent = '目前層級 Z' + Math.floor(view.getZoom());
+}
+view.on('change:resolution', updateZoom);
+updateZoom();
+initLayers();

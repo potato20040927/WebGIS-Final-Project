@@ -1,6 +1,6 @@
 # Kalimantan 野火影響評估系統
 
-後端使用 FastAPI、PostgreSQL 17、PostGIS 與 pgAdmin。可匯入五省圖資、裁切土地覆蓋網格、管理估價參數、提供向量圖磚，並依自訂多邊形計算相交物件、面積與道路長度。第四階段提供圈選範圍全燒情境的經濟損失估算。
+在 OpenLayers 地圖上圈選加里曼丹五省內的區域，查詢圖徵交集，或試算全燒情境下的潛在損失。Docker Compose 一起啟動前端、FastAPI、PostgreSQL 17、PostGIS 與 pgAdmin。
 
 ## 組員第一次啟動
 
@@ -23,12 +23,13 @@
 
 4. 首次啟動會下載映像檔、產生三組獨立密碼、解壓檔案並建立 PostgreSQL 17、PostGIS、唯讀 API 帳號。還原完資料、GiST 索引與成本表，確認校驗碼及筆數後，才會啟動 API 和 pgAdmin。初次下載及還原可能需要數分鐘。
 
-5. 等待 [健康檢查](http://127.0.0.1:8000/api/v1/health) 回傳 `ok`，再開啟 [圖層清單](http://127.0.0.1:8000/api/v1/layers) 確認六層皆為 `available: true`。亦可從 Swagger 執行 `POST /api/v1/analysis/impact` 預填範例，這份資料包會得到 125 棟建築、12 段計價道路和 154,881,588,977 IDR 的情境估價。
+5. 等待 [健康檢查](http://127.0.0.1:8000/api/v1/health) 回傳 `ok` 後，開啟 [前端地圖](http://127.0.0.1:5173/)。右上角應顯示 6 / 6 圖層可用。按「載入範例」再按「估算損失」，這份資料包應得到 125 棟建築、12 段計價道路及 154,881,588,977 IDR。按「查詢交集」則可看到包含未計價路段的 18 段道路。
 
 `docker compose ps -a` 中的 `prepare`、`restore` 是一次性工作，完成時顯示 `Exited (0)` 屬正常。後續重新執行同一條啟動指令會沿用原有資料庫與密碼。
 
 | 服務 | 預設位置 | 用途 |
 | --- | --- | --- |
+| 前端 | [OpenLayers 地圖](http://127.0.0.1:5173/) | 圈選、量測、查詢屬性及估價 |
 | FastAPI | [Swagger UI](http://127.0.0.1:8000/docs) | 瀏覽與測試 API |
 | OpenAPI | [openapi.json](http://127.0.0.1:8000/openapi.json) | 前端串接規格 |
 | 健康檢查 | [GET /api/v1/health](http://127.0.0.1:8000/api/v1/health) | 確認 API 能透過應用程式帳號執行 PostGIS 函式 |
@@ -59,6 +60,14 @@ docker compose exec db cat /auth/db/password
 - 解壓後的資料庫備份位於 `data/team/webgis_db.dump`，API 以唯讀方式使用 `data/processed/lulc/kalimantan_2020.tif`。若檔案損壞，先將損壞檔移出專案備份，保留正確版本 ZIP 後重跑。程式只自動解壓缺少的檔案。
 - 已有完整資料庫及網格的組員不必重新取得 ZIP。既有資料庫只做驗證，不會因為換 ZIP 就自動覆寫。請勿隨意刪除 Docker 資料卷或執行 `docker compose down -v`。
 - 若要從原始資料自行匯入，或只需要空白開發環境，請改用 [原始圖資流程](docs/data.md)。維護者製作新版資料包請參考 [匯出與換版](docs/team-data.md)。
+
+## 地圖操作與前端開發
+
+- 按「圖層」切換顯示，Z 表示最低縮放層級。放大後點選圖徵，前端會依圖層與 ID 讀取屬性。底圖使用 OpenStreetMap，需要網路連線。
+- 放大到街區後按「繪製多邊形」，點選至少三個頂點，雙擊或點回起點完成，Esc 可取消。新範圍完成後會取代前一個範圍。量測工具的圖形不會送去估價。
+- 兩個分析按鈕皆查詢全部六層，與地圖顯示開關無關。交集採 OSM 向量土地使用，估價採 2020 年土地覆蓋網格。若範圍太大，請縮小後再試。
+- 前端原始碼在 [finalproj_frontend/image/src](finalproj_frontend/image/src/)。Nginx 將同源 `/api/` 轉送至容器內的 `api:8000`。若主機 5173 已被占用，可在 `.env` 設定 `FRONTEND_PORT`。修改 HTML、CSS 或 JS 後重新整理即可。OpenLayers 已包在映像檔內，原有台北範例圖資不會打包或載入。
+- 開發者可在啟動服務後於 `finalproj_frontend/tests/` 執行 `npm ci`、`npx playwright install chromium` 和 `npm test`。可用 `FRONTEND_URL` 指定非預設網址。一般組員啟動服務不需要 Node.js。
 
 ## 第三階段空間分析
 

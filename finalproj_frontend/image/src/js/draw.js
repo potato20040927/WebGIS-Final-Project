@@ -1,98 +1,82 @@
-let drawSource;
-let drawLayer
-let mouseInteraction = undefined;
-let selectInteraction = undefined;
-let snapInteraction = undefined;
-
-$(function () {
-    drawSource = new ol.source.Vector();
-    drawLayer = new ol.layer.Vector({
-        source: drawSource,
-        style: new ol.style.Style({
-            stroke: new ol.style.Stroke({
-                color: 'rgb(191, 0, 0)',
-                width: 3,
-            }),
-            fill: new ol.style.Fill({
-                color: 'rgba(251, 76, 76, 0.43)'
-            })
-        })
-    });
-    map.addLayer(drawLayer);
+const drawSource = new ol.source.Vector();
+const drawLayer = new ol.layer.Vector({
+  source: drawSource, zIndex: 20,
+  style: new ol.style.Style({
+    stroke: new ol.style.Stroke({color: '#e84c18', width: 3}),
+    fill: new ol.style.Fill({color: 'rgba(255, 117, 47, 0.19)'}),
+  }),
 });
+map.addLayer(drawLayer);
+const measurements = new ol.source.Vector();
+map.addLayer(new ol.layer.Vector({source: measurements, zIndex: 21}));
+let mouseInteraction;
 
-function clearAll() {
-    if (mouseInteraction !== undefined) map.removeInteraction(mouseInteraction);
-    if (snapInteraction !== undefined) map.removeInteraction(snapInteraction);
-    if(selectInteraction != undefined) map.removeInteraction(selectInteraction);
-    mouseInteraction = undefined;
-    snapInteraction = undefined;
-    selectInteraction = undefined;
+function stopDrawing() {
+  if (mouseInteraction) map.removeInteraction(mouseInteraction);
+  mouseInteraction = undefined;
+  byId('draw').textContent = '繪製多邊形';
+  closePopup();
+}
+
+function setSelection(feature) {
+  stopDrawing();
+  resetResults();
+  drawSource.clear();
+  if (feature) drawSource.addFeature(feature);
+  for (const id of ['clear', 'impact', 'intersect']) byId(id).disabled = !feature;
+  byId('selection').textContent = feature
+    ? '圈選面積約 ' + number(ol.sphere.getArea(feature.getGeometry()) / 10000) + ' 公頃'
+    : '請先放大至研究地點，或載入南加里曼丹市區範例。';
+  setHint(feature ? '範圍已選取，可估算損失或查詢交集。' : '已清除分析範圍。');
+  byId('analysis').scrollTop = 0;
 }
 
 function drawFeature() {
-    clearAll();
-
-    const startSource = new ol.source.Vector();   // 只放這次繪製的起點，供 Snap 吸附
-
-    mouseInteraction = new ol.interaction.Draw({
-        source: drawSource,
-        type: 'LineString'
-    });
-    snapInteraction = new ol.interaction.Snap({
-        source: startSource,
-        edge: false,
-        pixelTolerance: 12
-    });
-
-    mouseInteraction.on('drawstart', function (event) {
-        const start = event.feature.getGeometry().getFirstCoordinate();
-        startSource.addFeature(new ol.Feature(new ol.geom.Point(start)));
-        setHint('雙擊滑鼠結束繪製創建線段圖徵；在起點雙擊創建面圖徵');
-    });
-
-    mouseInteraction.on('drawend', function (event) {
-        const feature = event.feature;
-        const geom = feature.getGeometry();
-        const coord = geom.getCoordinates();
-
-        if (coord.length >= 4) {
-            const first = geom.getFirstCoordinate();
-            const last = geom.getLastCoordinate();
-            const isClosed = (first[0] === last[0] && first[1] === last[1]);
-
-            if (isClosed) feature.setGeometry(new ol.geom.Polygon([coord]));
-        }
-
-        clearAll();
-    });
-
-    map.addInteraction(mouseInteraction);
-    map.addInteraction(snapInteraction);
+  if (mouseInteraction) {
+    stopDrawing();
+    setHint('已取消繪製。');
+    return;
+  }
+  closePopup();
+  byId('sidebar').hidden = true;
+  byId('btn-layers').setAttribute('aria-expanded', 'false');
+  byId('draw').textContent = '取消繪製';
+  setHint('點選至少三個頂點，雙擊或點回起點完成。Esc 取消。');
+  mouseInteraction = new ol.interaction.Draw({type: 'Polygon', stopClick: true});
+  mouseInteraction.once('drawend', event => setSelection(event.feature));
+  map.addInteraction(mouseInteraction);
 }
 
-function onDeleteKey(evt) {
-    if (evt.key !== 'Delete' && evt.key !== 'Backspace') return;
-
-    const features = selectInteraction.getFeatures();
-    if (features.getLength() === 0) return;      
-
-    features.forEach(function (feature) {
-        drawSource.removeFeature(feature);
-    });
-
-    clearAll();
+function loadExample() {
+  const feature = new ol.format.GeoJSON().readFeature({
+    type: 'Polygon',
+    coordinates: [[[114.584, -3.33], [114.586, -3.33], [114.586, -3.328],
+                   [114.584, -3.328], [114.584, -3.33]]],
+  }, {dataProjection: 'EPSG:4326', featureProjection: view.getProjection()});
+  setSelection(feature);
+  view.fit(feature.getGeometry(), {padding: [70, 48, 70, 48], maxZoom: 18});
 }
 
-
-function deleteFeature() {
-    clearAll();
-
-    selectInteraction = new ol.interaction.Select({
-        layers: [drawLayer], 
-        hitTolerance: 5,
-    });
-    map.addInteraction(selectInteraction);
-
-    document.addEventListener('keydown', onDeleteKey);
+function measure(action) {
+  stopDrawing();
+  if (action === 'delete') {
+    measurements.clear();
+    setHint('已刪除所有量測圖形。');
+    return;
+  }
+  const area = action === 'area';
+  const distance = action === 'distance';
+  mouseInteraction = new ol.interaction.Draw({
+    source: measurements, type: area ? 'Polygon' : 'LineString',
+    maxPoints: distance ? 2 : undefined, stopClick: true,
+  });
+  byId('draw').textContent = '取消量測';
+  setHint(distance ? '點選兩點量測直線距離。' : '點選各頂點，雙擊完成量測。');
+  mouseInteraction.once('drawend', event => {
+    const geom = event.feature.getGeometry();
+    setHint(area ? '面積約 ' + number(ol.sphere.getArea(geom)) + ' m²'
+      : '長度約 ' + number(ol.sphere.getLength(geom)) + ' m');
+    stopDrawing();
+  });
+  map.addInteraction(mouseInteraction);
 }

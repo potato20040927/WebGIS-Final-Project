@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "scripts": { "test": "node --test webgis.test.mjs" },
+  "devDependencies": { "playwright": "1.65.0" }
+}
