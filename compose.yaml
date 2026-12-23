@@ -81,9 +81,7 @@ services:
       api:
         condition: service_healthy
     volumes:
-      - ./finalproj_frontend/image/src/index.html:/usr/share/nginx/html/index.html:ro
-      - ./finalproj_frontend/image/src/style.css:/usr/share/nginx/html/style.css:ro
-      - ./finalproj_frontend/image/src/js:/usr/share/nginx/html/js:ro
+      - ./finalproj_frontend/image/src:/usr/share/nginx/html/site:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 10s

@@ -229,3 +229,36 @@ async def test_missing_raster_never_silently_returns_zero(client, monkeypatch, s
     response = await client.post(URL, json={"geometry": SAMPLE, "layers": ["buildings"]})
     assert response.status_code == 200
     assert response.json()["total_loss"] > 0
+
+
+async def test_landuse_overlay_preserves_prices(client, snapshot, monkeypatch):
+    from base64 import b64decode
+
+    shape = {"type": "Polygon", "coordinates": [[
+        [117, 2.22], [117.12, 2.22], [117.12, 2.34], [117, 2.34], [117, 2.22],
+    ]]}
+    payload = {"geometry": shape, "layers": ["landuse"], "include_tree_preview": True}
+    response = await client.post(URL, json=payload)
+    assert response.status_code == 200
+    land = response.json()["results"]["landuse"]
+    for item in land["classes"]:
+        assert sum(item["osm_ha"].values()) == pytest.approx(item["area_ha"])
+        assert ("loss" in item) == (item["code"] in {5, 11, 12})
+    trees = next(item for item in land["classes"] if item["code"] == 2)
+    assert trees["osm_ha"]["orchard_palm_hint"] == pytest.approx(991.16, abs=0.01)
+    preview = land["tree_preview"]
+    assert max(preview["width"], preview["height"]) == 512
+    pixels = b64decode(preview["pixels"])
+    assert len(pixels) == preview["width"] * preview["height"]
+    assert {"transparent", "forest", "orchard_palm_hint", "unmapped"} <= {
+        preview["tags"][i] for i in set(pixels)
+    }
+
+    monkeypatch.setattr(impact, "imported_layers", lambda conn: {"provinces"})
+    fallback = await client.post(URL, json=payload)
+    assert fallback.status_code == 200
+    assert any("OSM" in note for note in fallback.json()["warnings"])
+    assert fallback.json()["total_loss"] == response.json()["total_loss"] == land["loss"]
+    original = fallback.json()["results"]["landuse"]
+    assert "tree_preview" not in original
+    assert all("osm_ha" not in item for item in original["classes"])

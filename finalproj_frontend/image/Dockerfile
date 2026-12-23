@@ -5,4 +5,4 @@ RUN tar -xzf /ol.tgz package/dist/ol.js package/ol.css
 FROM nginx:stable-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=openlayers /package/dist/ol.js /package/ol.css /usr/share/nginx/html/vendor/
-COPY src/ /usr/share/nginx/html/
+COPY src/ /usr/share/nginx/html/site/

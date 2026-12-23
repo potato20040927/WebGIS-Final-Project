@@ -12,21 +12,62 @@ router = APIRouter(prefix="/api/v1/tiles", tags=["Map"])
 MVT = "application/vnd.mapbox-vector-tile"
 
 
+def overview_sql(layer: Layer) -> str:
+    """One symbol per occupied cell. Counts are for display only, never feature IDs."""
+    if layer == "buildings":
+        # Represent a footprint by the centre of its envelope, not every intersected tile.
+        position = "(ST_XMin(geom)+ST_XMax(geom))/2 AS lon, (ST_YMin(geom)+ST_YMax(geom))/2 AS lat"
+    else:
+        position = "ST_X(geom) AS lon, ST_Y(geom) AS lat"
+    return f"""
+        WITH bounds AS (
+            SELECT ST_TileEnvelope(:z,:x,:y) AS tile,
+                   ST_Transform(ST_TileEnvelope(:z,:x,:y),4326) AS box
+        ), points AS MATERIALIZED (
+            SELECT {position} FROM {SOURCES[layer].table}, bounds WHERE geom && box
+        ), cells AS (
+            SELECT count(*) AS cluster_count, avg(lon) AS lon, avg(lat) AS lat
+            FROM points, bounds
+            WHERE lon >= ST_XMin(box) AND lon < ST_XMax(box)
+              AND lat >= ST_YMin(box) AND lat < ST_YMax(box)
+            GROUP BY width_bucket(lon,ST_XMin(box),ST_XMax(box),16),
+                     width_bucket(lat,ST_YMin(box),ST_YMax(box),16)
+        ), features AS (
+            SELECT cluster_count, ST_AsMVTGeom(
+                ST_Transform(ST_SetSRID(ST_MakePoint(lon,lat),4326),3857), tile
+            ) AS geom FROM cells, bounds
+        )
+        SELECT ST_AsMVT(features, :layer, 4096, 'geom') FROM features
+    """
+
+
 def render_tile(layer: Layer, z: int, x: int, y: int) -> bytes:
     # Only allow fixed local table names. Use the spatial index before transforming.
     if layer not in SOURCES:
         raise ValueError(layer)
     table = SOURCES[layer].table
+    overview = z < SOURCES[layer].detail_zoom
+    if overview and layer in ("buildings", "fire_events"):
+        with engine.connect() as conn:
+            return bytes(conn.execute(text(overview_sql(layer)),
+                         {"layer": layer, "z": z, "x": x, "y": y}).scalar_one())
+    shape = "ST_PointOnSurface(geom)" if overview and layer == "pois" else "geom"
+    road_filter = ""
+    if overview and layer == "roads":
+        road_filter = "AND fclass IN ('motorway', 'trunk', 'primary', 'secondary')"
     # The native MVT ID field is numeric. Province ISO codes stay as text properties.
     id_arg = "" if layer == "provinces" else ", 'id'"
+    # A single display category keeps the original feature ID and full detail lookup.
+    category = ("CASE WHEN cardinality(classes) > 1 THEN 'conflict' ELSE classes[1] END AS fclass,"
+                if layer == "landuse" else "")
     query = text(f"""
         WITH bounds AS (
             SELECT ST_TileEnvelope(:z,:x,:y) AS tile,
                    ST_Transform(ST_TileEnvelope(:z,:x,:y,margin => 64.0/4096),4326) AS search
         ), features AS (
-            SELECT id, ST_AsMVTGeom(ST_Transform(geom,3857), tile,4096,64,true) AS geom
+            SELECT id, {category} ST_AsMVTGeom(ST_Transform({shape},3857), tile,4096,64,true) AS geom
             FROM {table} CROSS JOIN bounds
-            WHERE geom && search
+            WHERE geom && search {road_filter}
         )
         SELECT ST_AsMVT(features, :layer, 4096, 'geom'{id_arg})
         FROM features WHERE geom IS NOT NULL

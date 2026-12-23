@@ -10,52 +10,53 @@
   <script defer src="vendor/ol.js"></script>
   <script defer src="js/map.js"></script>
   <script defer src="js/function.js"></script>
+  <script defer src="js/landuse.js"></script>
+  <script defer src="js/legend.js"></script>
   <script defer src="js/draw.js"></script>
   <script defer src="js/control.js"></script>
 </head>
 <body>
-  <header>
-    <svg width="36" height="40" viewBox="0 0 36 40" aria-hidden="true">
-      <path fill="#ff9463" d="M17 1c1 11-14 14-14 24a15 15 0 0 0 30 0c0-6-3-11-7-14 1 4-1 6-2 7C25 10 22 4 17 1Z"/>
-      <path fill="#143f39" d="M18 18 8 31h7v8h6v-8h7Z"/>
-    </svg>
-    <h1>加里曼丹野火影響評估<small>KALIMANTAN · WEBGIS</small></h1>
-    <span id="connection" role="status">正在連線</span>
-  </header>
+  <header>加里曼丹野火影響評估<span id="connection" role="status">正在連線</span></header>
+  <nav id="toolbar" aria-label="地圖工具">
+    <button class="menu-btn" id="btn-layers" aria-controls="sidebar" aria-expanded="false">圖層</button>
+    <div class="menu">
+      <button class="menu-btn" id="btn-edit" aria-expanded="false">編輯 ▾</button>
+      <ul class="dropdown">
+        <li><button id="draw">繪製多邊形</button></li>
+        <li><button id="example">載入範例</button></li>
+        <li><button id="land-example">載入農林範例</button></li>
+        <li><button id="clear" disabled>清除範圍</button></li>
+      </ul>
+    </div>
+    <div class="menu">
+      <button class="menu-btn" id="btn-calc" aria-expanded="false">量測 ▾</button>
+      <ul class="dropdown">
+        <li><button data-action="distance">兩點距離</button></li>
+        <li><button data-action="length">折線長度</button></li>
+        <li><button data-action="area">多邊形面積</button></li>
+        <li><button data-action="delete">刪除量測</button></li>
+      </ul>
+    </div>
+    <button class="menu-btn" id="btn-analysis" aria-controls="analysis" aria-expanded="false">野火分析</button>
+    <button class="menu-btn" id="home">全區</button>
+    <span id="status" role="status">從「編輯」繪製多邊形或載入範例</span>
+  </nav>
   <main>
-    <section id="workspace" aria-label="地圖與量測">
-      <div id="map" tabindex="0" aria-label="加里曼丹互動地圖"></div>
-      <nav id="toolbar" aria-label="地圖工具">
-        <button id="home">全區</button>
-        <button id="btn-layers" aria-controls="sidebar" aria-expanded="false">圖層</button>
-        <details id="measure">
-          <summary>量測 ▾</summary>
-          <div>
-            <button data-action="distance">兩點距離</button>
-            <button data-action="length">折線長度</button>
-            <button data-action="area">多邊形面積</button>
-            <button data-action="delete">刪除量測</button>
-          </div>
-        </details>
-      </nav>
-      <aside id="sidebar" hidden>
-        <h2>地圖圖層</h2>
-        <div id="layerlist"></div>
-        <p>勾選只影響顯示。放大至指定層級後，點選圖徵可查看屬性。</p>
-        <span id="zoom"></span>
-      </aside>
-      <div id="status" role="status">點選圖徵查看屬性，或放大地圖後圈選範圍。</div>
-    </section>
-    <aside id="analysis" aria-label="野火情境分析">
-      <div class="row">
-        <h2>分析範圍</h2>
-        <button id="clear" disabled>清除範圍</button>
-      </div>
-      <div class="actions">
-        <button id="draw">繪製多邊形</button>
-        <button id="example">載入範例</button>
-      </div>
-      <p id="selection">請先放大至研究地點，或載入南加里曼丹市區範例。</p>
+    <div id="map" tabindex="0" aria-label="加里曼丹互動地圖"></div>
+    <details id="legend" hidden>
+      <summary>圖例</summary>
+      <div id="legend-content"></div>
+    </details>
+    <aside id="sidebar" hidden>
+      <div class="row"><h2>圖層清單</h2><button class="close" aria-label="關閉圖層">×</button></div>
+      <div id="zoom"></div>
+      <div id="layerlist"></div>
+      <p>勾選只影響地圖顯示，不會改變交集或估價結果。</p>
+      <p>圓點大小代表群組筆數，點選可放大。歷史火點為 2022–2026 年每年 8–10 月觀測。</p>
+    </aside>
+    <aside id="analysis" aria-label="野火情境分析" hidden>
+      <div class="row"><h2>野火情境分析</h2><button class="close" aria-label="關閉分析">×</button></div>
+      <p id="selection">從「編輯」繪製多邊形或載入範例。</p>
       <div class="actions">
         <button id="impact" class="primary" disabled>估算損失</button>
         <button id="intersect" disabled>查詢交集</button>

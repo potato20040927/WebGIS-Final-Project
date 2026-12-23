@@ -4,7 +4,7 @@
 
 ## 用圖層名稱和 ID 串接
 
-1. `GET /api/v1/layers` 提供每層的 `layer`、`geometry_type`、`available`、`min_zoom`。僅選取已匯入且要分析的圖層。`min_zoom` 只影響地圖顯示，與分析結果無關。
+1. `GET /api/v1/layers` 提供每層的 `layer`、`geometry_type`、`available`、`min_zoom`、`detail_zoom`。後兩者分別為概覽與細節的起始層級，皆不影響分析。建築與火點概覽的 `cluster_count` 只供地圖展示，放大到細節層級後才能查詢個別 ID。
 2. `POST /api/v1/analysis/intersect` 接收使用者繪製的幾何和圖層名稱，回傳各層統計與 ID。
 3. 依照 `layer` 和 `feature_ids` 標示圖磚中的物件。點選物件時，呼叫 `GET /api/v1/features/{layer}/{feature_id}` 取得 `layer`、`id`、`properties`。省界使用文字代碼，其他圖層使用數字。屬性回應不含幾何。
 
