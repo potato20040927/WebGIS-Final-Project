@@ -65,7 +65,8 @@ docker compose exec db cat /auth/db/password
 
 - 按「圖層」切換顯示，Z 表示最低縮放層級。放大後點選圖徵，前端會依圖層與 ID 讀取屬性。底圖使用 OpenStreetMap，需要網路連線。
 - 放大到街區後按「繪製多邊形」，點選至少三個頂點，雙擊或點回起點完成，Esc 可取消。新範圍完成後會取代前一個範圍。量測工具的圖形不會送去估價。
-- 兩個分析按鈕皆查詢全部六層，與地圖顯示開關無關。交集採 OSM 向量土地使用，估價採 2020 年土地覆蓋網格。若範圍太大，請縮小後再試。
+- 兩個分析按鈕預設查詢全部六層，與地圖顯示開關無關。交集採 OSM 向量土地使用，估價採 2020 年土地覆蓋網格。系統會自動分塊讀取原始 10 公尺網格，無須自行切割多邊形。
+- 若土地覆蓋分析逾時，可重新圈選較小範圍，或按「只估算建築與道路」沿用同一範圍。後者顯示的小計不含農地。若向量查詢也逾時，請放大地圖後縮小範圍。
 - 前端原始碼在 [finalproj_frontend/image/src](finalproj_frontend/image/src/)。Nginx 將同源 `/api/` 轉送至容器內的 `api:8000`。若主機 5173 已被占用，可在 `.env` 設定 `FRONTEND_PORT`。修改 HTML、CSS 或 JS 後重新整理即可。OpenLayers 已包在映像檔內，原有台北範例圖資不會打包或載入。
 - 開發者可在啟動服務後於 `finalproj_frontend/tests/` 執行 `npm ci`、`npx playwright install chromium` 和 `npm test`。可用 `FRONTEND_URL` 指定非預設網址。一般組員啟動服務不需要 Node.js。
 

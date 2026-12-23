@@ -40,7 +40,10 @@ async function request(path, options = {}) {
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     const detail = Array.isArray(error.detail) ? error.detail[0]?.msg : error.detail;
-    throw new Error(detail || '服務無法回應，請稍後重試。HTTP ' + response.status);
+    const failure = new Error(detail || '服務無法回應，請稍後重試。HTTP ' + response.status);
+    failure.status = response.status;
+    failure.code = response.headers.get('X-WebGIS-Error');
+    throw failure;
   }
   return response.json();
 }

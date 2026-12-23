@@ -34,6 +34,23 @@ test('Kalimantan map, analysis and failure handling', async t => {
   await click('圖層');
   assert.ok(await page.getByRole('button', {name: '估算損失'}).isDisabled());
 
+  const bounds = await page.locator('#map').boundingBox();
+  const point = (dx, dy) => page.mouse.click(bounds.x + bounds.width / 2 + dx,
+    bounds.y + bounds.height / 2 + dy);
+  // Draw at the initial regional zoom, where even a small box exceeded the old limit.
+  await click('繪製多邊形');
+  for (const [dx, dy] of [[-26, -26], [26, -26], [26, 26], [-26, 26], [-26, -26]]) {
+    await point(dx, dy);
+  }
+  const regional = page.waitForResponse(r => r.url().endsWith('/analysis/impact'));
+  await click('估算損失');
+  const large = await regional;
+  const [a, , c] = large.request().postDataJSON().geometry.coordinates[0];
+  assert.ok(Math.abs(a[0] - c[0]) > 0.5 && Math.abs(a[1] - c[1]) > 0.5);
+  assert.equal(large.status(), 200, await large.text());
+  assert.ok((await large.json()).results.landuse);
+  await check('已計價資產潛在損失');
+
   const buildings = tile('buildings');
   await click('載入範例');
   await buildings;
@@ -54,9 +71,6 @@ test('Kalimantan map, analysis and failure handling', async t => {
   await check('18 筆');
   await check('125 筆');
 
-  const bounds = await page.locator('#map').boundingBox();
-  const point = (dx, dy) => page.mouse.click(bounds.x + bounds.width / 2 + dx,
-    bounds.y + bounds.height / 2 + dy);
   const details = page.waitForResponse(r => r.url().includes('/api/v1/features/'));
   await point(0, 0);
   const feature = await (await details).json();
@@ -77,6 +91,21 @@ test('Kalimantan map, analysis and failure handling', async t => {
   assert.deepEqual(ring[0], ring.at(-1));
   assert.ok(ring.every(([x, y]) => Math.abs(x - 114.585) < 0.01 && Math.abs(y + 3.329) < 0.01));
   await check('已計價資產潛在損失');
+
+  await page.route('**/analysis/impact', route => route.fulfill({
+    status: 504, headers: {'X-WebGIS-Error': 'landcover-timeout'},
+    json: {detail: '土地覆蓋分析逾時'},
+  }), {times: 1});
+  await click('估算損失');
+  await check('土地覆蓋分析逾時');
+  assert.equal(await output.locator('.total').count(), 0);
+  const retry = page.waitForRequest(r => r.url().endsWith('/analysis/impact'));
+  await click('只估算建築與道路');
+  const retried = (await retry).postDataJSON();
+  assert.deepEqual(retried.layers, ['buildings', 'roads']);
+  assert.deepEqual(retried.geometry, geometry);
+  await check('建築與道路小計');
+  await check('金額不含農地損失');
 
   await page.route('**/analysis/impact', route => route.fulfill({
     status: 503, json: {detail: '空間資料暫時無法查詢。'},
