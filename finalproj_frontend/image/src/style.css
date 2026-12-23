@@ -1,0 +1,62 @@
+* { box-sizing: border-box; }
+:root { font: 15px/1.55 system-ui, "Noto Sans TC", sans-serif; color: #153932; --green: #126050; }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 12px; padding: 13px 24px; background: #143f39; color: white; }
+h1, h2 { margin: 0; }
+h1 { font-size: 19px; letter-spacing: 1px; }
+h1 small { display: block; color: #aed1bf; font-size: 10px; letter-spacing: 2.3px; }
+h2 { font-size: 17px; }
+#connection { margin-left: auto; font-size: 13px; }
+#connection::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; background: #ffae78; border-radius: 50%; }
+#connection.ready::before { background: #86e4b2; }
+main { flex: 1; display: grid; grid-template-columns: 355px 1fr; min-height: 0; }
+#workspace { position: relative; grid-column: 2; grid-row: 1; min-width: 0; background: #dcebe7; }
+#map { position: absolute; inset: 0; }
+#analysis { grid-column: 1; grid-row: 1; padding: 22px; overflow: auto; border-right: 1px solid #ccdbd6; }
+.row, .actions, #toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.actions { margin-top: 14px; }
+.actions button { flex: 1; min-height: 44px; }
+button, summary { cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; color: var(--green); padding: 8px 12px; background: white; border-radius: 7px; border: 1px solid #bdcec8; }
+summary { list-style: none; }
+button:hover:enabled, summary:hover, [aria-expanded=true], details[open] summary { background: #e6f2ec; }
+button:disabled { cursor: default; opacity: .5; }
+.primary, #draw { background: var(--green); border-color: var(--green); color: white; }
+.primary:hover:enabled, #draw:hover { background: #0b4a3d; }
+#clear { font-size: 13px; padding: 3px; border: 0; }
+p, small { color: #526b65; font-size: 14px; }
+#output { border-top: 1px solid #d9e5df; margin-top: 22px; padding-top: 20px; }
+#output small { font-size: 13px; display: block; }
+.total { color: #ae4119; font-weight: 750; font-size: 23px; margin: 8px 0 2px; overflow-wrap: anywhere; }
+.result { border-top: 1px solid #e1eae5; margin-top: 12px; padding: 11px 0 3px; }
+.warning { border-left: 3px solid #e7854b; padding-left: 10px; color: #754426; font-size: 13px; }
+#toolbar, #sidebar, #status, .info, details div { background: white; border-radius: 9px; box-shadow: 0 2px 12px #0e302e29; }
+#toolbar, #sidebar, #status { position: absolute; z-index: 2; }
+#toolbar { right: 14px; top: 14px; gap: 2px; padding: 4px; }
+#toolbar button, summary { border: none; }
+details div { position: absolute; right: 0; top: 100%; padding: 5px; margin-top: 5px; }
+details button { display: block; width: 100%; }
+#sidebar { top: 68px; right: 14px; padding: 16px; width: 245px; max-height: calc(100% - 80px); overflow: auto; z-index: 3; }
+#layerlist label { display: flex; gap: 8px; padding: 6px 0; cursor: pointer; align-items: center; }
+input { width: 16px; height: 16px; }
+#layerlist small { margin-left: auto; }
+#sidebar p, #zoom { font-size: 12px; }
+#status { pointer-events: none; bottom: 40px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 94%; padding: 7px 13px; font-size: 13px; }
+.info { padding: 14px; width: min(270px, 74vw); max-height: min(32vh, 280px); overflow: auto; font-size: 13px; }
+.info button { float: right; padding: 2px 6px; font-size: 12px; }
+table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+td { padding: 4px; vertical-align: top; border-top: 1px solid #d9e5df; overflow-wrap: anywhere; }
+td:first-child { color: #4b665f; }
+#map .ol-zoom { top: 14px; left: 14px; }
+#map .ol-zoom button { width: 32px; height: 32px; font-size: 19px; }
+@media (max-width: 760px) {
+  header { padding: 10px; gap: 6px; }
+  h1 { font-size: 15px; }
+  h1 small { font-size: 9px; }
+  #connection { font-size: 11px; }
+  main { grid-template-columns: 1fr; grid-template-rows: 55% 45%; }
+  #workspace { grid-column: 1; }
+  #analysis { grid-row: 2; padding: 14px 18px; }
+  #selection { margin: 8px 0; }
+  #status { bottom: 31px; font-size: 12px; }
+  .actions { margin-top: 9px; }
+}

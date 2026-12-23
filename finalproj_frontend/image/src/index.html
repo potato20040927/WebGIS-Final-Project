@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>加里曼丹野火影響評估</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="vendor/ol.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/ol.js"></script>
+  <script defer src="js/map.js"></script>
+  <script defer src="js/function.js"></script>
+  <script defer src="js/draw.js"></script>
+  <script defer src="js/control.js"></script>
+</head>
+<body>
+  <header>
+    <svg width="36" height="40" viewBox="0 0 36 40" aria-hidden="true">
+      <path fill="#ff9463" d="M17 1c1 11-14 14-14 24a15 15 0 0 0 30 0c0-6-3-11-7-14 1 4-1 6-2 7C25 10 22 4 17 1Z"/>
+      <path fill="#143f39" d="M18 18 8 31h7v8h6v-8h7Z"/>
+    </svg>
+    <h1>加里曼丹野火影響評估<small>KALIMANTAN · WEBGIS</small></h1>
+    <span id="connection" role="status">正在連線</span>
+  </header>
+  <main>
+    <section id="workspace" aria-label="地圖與量測">
+      <div id="map" tabindex="0" aria-label="加里曼丹互動地圖"></div>
+      <nav id="toolbar" aria-label="地圖工具">
+        <button id="home">全區</button>
+        <button id="btn-layers" aria-controls="sidebar" aria-expanded="false">圖層</button>
+        <details id="measure">
+          <summary>量測 ▾</summary>
+          <div>
+            <button data-action="distance">兩點距離</button>
+            <button data-action="length">折線長度</button>
+            <button data-action="area">多邊形面積</button>
+            <button data-action="delete">刪除量測</button>
+          </div>
+        </details>
+      </nav>
+      <aside id="sidebar" hidden>
+        <h2>地圖圖層</h2>
+        <div id="layerlist"></div>
+        <p>勾選只影響顯示。放大至指定層級後，點選圖徵可查看屬性。</p>
+        <span id="zoom"></span>
+      </aside>
+      <div id="status" role="status">點選圖徵查看屬性，或放大地圖後圈選範圍。</div>
+    </section>
+    <aside id="analysis" aria-label="野火情境分析">
+      <div class="row">
+        <h2>分析範圍</h2>
+        <button id="clear" disabled>清除範圍</button>
+      </div>
+      <div class="actions">
+        <button id="draw">繪製多邊形</button>
+        <button id="example">載入範例</button>
+      </div>
+      <p id="selection">請先放大至研究地點，或載入南加里曼丹市區範例。</p>
+      <div class="actions">
+        <button id="impact" class="primary" disabled>估算損失</button>
+        <button id="intersect" disabled>查詢交集</button>
+      </div>
+      <section id="output" aria-live="polite">
+        <h2>全燒情境</h2>
+        <p>假設圈內全部燃燒，估算建築占地、符合條件的道路及農作物與油棕的潛在損失。</p>
+        <p>查詢交集可查看六個向量圖層的統計。圖層顯示設定不影響分析範圍。</p>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

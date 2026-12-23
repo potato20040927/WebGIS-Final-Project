@@ -73,6 +73,23 @@ services:
       retries: 5
       start_period: 10s
 
+  frontend:
+    build: ./finalproj_frontend/image
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - ./finalproj_frontend/image/src/index.html:/usr/share/nginx/html/index.html:ro
+      - ./finalproj_frontend/image/src/style.css:/usr/share/nginx/html/style.css:ro
+      - ./finalproj_frontend/image/src/js:/usr/share/nginx/html/js:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+
   pgadmin:
     image: dpage/pgadmin4:9.10
     environment:

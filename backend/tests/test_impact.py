@@ -40,7 +40,7 @@ def test_crop_palm_and_no_double_pricing(prices):
     assert idr(0.5, 1) == 1
 
 
-def test_raster_area_hole_nodata_and_limits(monkeypatch):
+def test_raster_area_hole_nodata_and_strips(monkeypatch):
     import numpy as np
     from rasterio.io import MemoryFile
     from rasterio.transform import from_origin
@@ -60,10 +60,50 @@ def test_raster_area_hole_nodata_and_limits(monkeypatch):
         assert values[0] == pytest.approx(0.009933, abs=0.000001)
         assert values[5] == pytest.approx(3 * values[0])
         assert sum(values.values()) == pytest.approx(8 * values[0])
-        monkeypatch.setattr(landcover, "MAX_WINDOW_PIXELS", 8)
+        # Force multiple strips, including a shorter final strip.
+        monkeypatch.setattr(landcover, "STRIP_PIXELS", 6)
+        assert landcover.class_areas(ds, area) == pytest.approx(values)
+        separated = {"type": "MultiPolygon", "coordinates": [
+            [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]],
+            [[[20, 20], [30, 20], [30, 30], [20, 30], [20, 20]]],
+        ]}
+        assert landcover.class_areas(ds, separated) == pytest.approx({1: values[1], 5: values[5] / 3})
+        # Never return the first strip's partial totals after a timeout.
+        clock = iter([0, 1, landcover.MAX_SCAN_SECONDS + 1])
+        monkeypatch.setattr(landcover, "monotonic", lambda: next(clock))
         with pytest.raises(HTTPException) as exc:
             landcover.class_areas(ds, area)
-        assert exc.value.status_code == 422
+        assert exc.value.status_code == 504
+        assert exc.value.headers["X-WebGIS-Error"] == "landcover-timeout"
+
+
+async def test_large_landcover_snapshot(client, snapshot):
+    # About 31 million pixels, above the previous 25 million bounding-box limit.
+    shape = {"type": "Polygon", "coordinates": [[
+        [113, -1.8], [113.5, -1.8], [113.5, -1.3], [113, -1.3], [113, -1.8],
+    ]]}
+    payload = {"geometry": shape, "layers": list(impact.SOURCES), "include_feature_ids": False}
+    response = await client.post(URL, json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    results = data["results"]
+    land = results["landuse"]
+    assert land["priced_area_ha"] > 0
+    assert land["loss"] == sum(c.get("loss", 0) for c in land["classes"])
+    assert data["total_loss"] == sum(results[key]["loss"] for key in ("roads", "buildings", "landuse"))
+
+
+async def test_timeout_does_not_return_partial_estimate(client, snapshot, monkeypatch):
+    from app import landcover
+    monkeypatch.setattr(landcover, "MAX_SCAN_SECONDS", 0)
+    payload = {"geometry": SAMPLE, "layers": ["buildings", "roads", "landuse"]}
+    response = await client.post(URL, json=payload)
+    assert response.status_code == 504
+    assert response.headers["X-WebGIS-Error"] == "landcover-timeout"
+    assert "total_loss" not in response.json()
+    response = await client.post(URL, json={**payload, "layers": ["buildings", "roads"]})
+    assert response.status_code == 200
+    assert "landuse" not in response.json()["results"]
 
 
 @pytest.mark.parametrize("fields", [
