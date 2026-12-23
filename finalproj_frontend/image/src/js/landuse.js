@@ -78,7 +78,7 @@ function showLandUse(land) {
   if (trees?.osm_ha) {
     const coverage = 100 * (1 - (trees.osm_ha.unmapped || 0) / trees.area_ha);
     note.textContent = 'OSM 用地覆蓋樹木面積的 ' + number(coverage) +
-      '%。森林不一定是天然林，名稱線索也未用於計價。';
+      '%。下列樹木細項均已計入假設林地，OSM 分類不另加價。';
   } else {
     note.textContent = '展開分類可查看各項面積與計價情形。';
   }

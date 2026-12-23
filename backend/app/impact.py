@@ -12,6 +12,7 @@ from .layers import SOURCES, imported_layers, map_connection
 router = APIRouter(prefix="/api/v1", tags=["Economic loss"])
 YEAR = 2025
 RASTER = "hybrid_2020"
+TREES = 2
 # Proxy for ordinary motor roads. OSM fclass alone does not establish pavement.
 ROAD_CLASSES = [
     "motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link",
@@ -55,6 +56,9 @@ class LandClass(BaseModel):
     label: str
     area_ha: float
     category: str | None = None
+    pricing_assumption: Literal["trees_as_natural_forest"] | None = Field(
+        None, description="所有 Trees 像元套用天然林單價，保留原始覆蓋分類。"
+    )
     loss: int | None = None
     osm_ha: dict[str, float] | None = Field(
         None, description="該網格類別依 OSM 用地細分的公頃數。unmapped 為未覆蓋，conflict 為不同分類重疊。"
@@ -127,6 +131,10 @@ def land_loss(areas: dict[int, float], legend: dict, rates: Rates) -> LandLoss:
         if code == 0:
             continue
         label, category = legend[code]
+        # The shared raster catalogue describes observations. Apply the team's
+        # pricing assumption here so it also works with existing data packages.
+        if code == TREES:
+            category = "natural_forest"
         loss = None
         if category is not None:
             if category not in rates.land_idr_per_ha:
@@ -136,8 +144,10 @@ def land_loss(areas: dict[int, float], legend: dict, rates: Rates) -> LandLoss:
             priced += area
         else:
             unpriced += area
-        classes.append(LandClass(code=code, label=label, area_ha=area,
-                                 category=category, loss=loss))
+        classes.append(LandClass(
+            code=code, label=label, area_ha=area, category=category, loss=loss,
+            pricing_assumption="trees_as_natural_forest" if code == TREES else None,
+        ))
     return LandLoss(priced_area_ha=priced, unpriced_area_ha=unpriced,
                     nodata_area_ha=areas.get(0, 0), classes=classes, loss=total)
 
@@ -171,7 +181,8 @@ def costs() -> Rates:
              responses={503: {"description": "所需資料或單價未就緒"},
                         504: {"description": "查詢逾時"}})
 def impact(request: ImpactRequest) -> ImpactResponse:
-    """圈內建築占地、合資格道路及指定農地按全損計價。landuse 依 2020 網格計價，以 OSM 細分面積。
+    """圈內建築占地、合資格道路、樹木、農作物與油棕按全損計價。2020 網格中所有 Trees
+    依天然林單價估算，OSM 細分只供核對。
     設施、火點和省界只作統計。結果不代表實際災損或火勢預測。
     """
     warnings = ["假設研究區內的圈選範圍全部燃燒，沒有推算實際火場或發生機率。"]
@@ -231,7 +242,9 @@ def impact(request: ImpactRequest) -> ImpactResponse:
                 results.landuse.tree_preview = TreePreview(**preview)
         if not areas:
             warnings.append("範圍內沒有土地覆蓋像元中心，無法據此判定土地無損失。")
+        if TREES in areas:
+            warnings.append("假設所有樹木均按天然林單價計價，含 OSM 未覆蓋及標為其他用途的區域。實際林種與價值可能不同。")
         if results.landuse.unpriced_area_ha or results.landuse.nodata_area_ha:
-            warnings.append("土地項目只估算農作物與油棕。未計價或無資料的面積不代表零損失。")
+            warnings.append("土地項目只估算樹木、農作物與油棕。未計價或無資料的面積不代表零損失。")
     total = sum(r.loss for r in (results.buildings, results.roads, results.landuse) if r)
     return ImpactResponse(results=results, rates=rates, total_loss=total, warnings=warnings)

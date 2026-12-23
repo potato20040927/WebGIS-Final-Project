@@ -18,7 +18,9 @@ pytestmark = pytest.mark.anyio
 @pytest.fixture
 def prices():
     return Rates(building_idr_per_m2=8458200, assumed_floors=1, road_width_m=5.5,
-                 road_idr_per_m=5732595, land_idr_per_ha={"cropland":18509985, "oil_palm":198864835})
+                 road_idr_per_m=5732595, land_idr_per_ha={
+                     "cropland": 18509985, "oil_palm": 198864835, "natural_forest": 91296529,
+                 })
 
 
 @pytest.fixture
@@ -30,14 +32,26 @@ def snapshot():
             pytest.skip("Import vector layers first")
 
 
-def test_crop_palm_and_no_double_pricing(prices):
+def test_trees_crop_palm_and_no_double_pricing(prices):
     legend = {2: ("Trees", None), 5: ("Crops", "cropland"), 11: ("Industrial", "oil_palm"),
               12: ("Smallholder", "oil_palm"), 13: ("Roads", None), 14: ("Buildings", None)}
     result = land_loss({0: 2, 2: 5, 5: 1, 11: 1, 12: 2, 13: 1, 14: 2}, legend, prices)
-    assert result.loss == 18509985 + 3 * 198864835
-    assert (result.priced_area_ha, result.unpriced_area_ha, result.nodata_area_ha) == (4, 8, 2)
-    assert result.classes[0].loss is None
+    assert result.loss == 5 * 91296529 + 18509985 + 3 * 198864835
+    assert (result.priced_area_ha, result.unpriced_area_ha, result.nodata_area_ha) == (9, 3, 2)
+    trees = result.classes[0]
+    assert trees.label == "Trees" and trees.category == "natural_forest"
+    assert trees.pricing_assumption == "trees_as_natural_forest"
+    assert trees.loss == 5 * 91296529
     assert idr(0.5, 1) == 1
+
+
+def test_trees_use_configured_rate_and_require_it(prices):
+    prices.land_idr_per_ha["natural_forest"] = 101
+    assert land_loss({2: 0.5}, {2: ("Trees", None)}, prices).loss == 51
+    del prices.land_idr_per_ha["natural_forest"]
+    with pytest.raises(HTTPException) as error:
+        land_loss({2: 0.5}, {2: ("Trees", None)}, prices)
+    assert error.value.status_code == 503
 
 
 def test_raster_area_hole_nodata_and_strips(monkeypatch):
@@ -202,9 +216,10 @@ async def test_observed_land_classes(client, snapshot, x, y, code, pixels):
     assert response.status_code == 200
     result = response.json()
     land = result["results"]["landuse"]
-    selected, = [item for item in land["classes"] if "loss" in item]
-    assert selected["code"] == code
-    assert land["priced_area_ha"] == selected["area_ha"]
+    priced = {item["code"]: item for item in land["classes"] if "loss" in item}
+    assert set(priced) <= {code, 2}
+    selected = priced[code]
+    assert land["priced_area_ha"] == pytest.approx(sum(item["area_ha"] for item in priced.values()))
     # Analytic area correction for a Web Mercator pixel on the WGS84 ellipsoid.
     from math import cos, radians, sin
     lat = radians(y)
@@ -212,7 +227,9 @@ async def test_observed_land_classes(client, snapshot, x, y, code, pixels):
     cell_ha = 0.01 * cos(lat)**2 * (1-e2) / (1-e2*sin(lat)**2)**2
     assert selected["area_ha"] == pytest.approx(pixels * cell_ha, rel=0.00001)
     rate = 18509985 if code == 5 else 198864835
-    assert result["total_loss"] == selected["loss"] == round(selected["area_ha"] * rate)
+    assert selected["loss"] == round(selected["area_ha"] * rate)
+    tree_loss = idr(priced[2]["area_ha"], 91296529) if 2 in priced else 0
+    assert result["total_loss"] == selected["loss"] + tree_loss
 
 
 async def test_missing_raster_never_silently_returns_zero(client, monkeypatch, snapshot):
@@ -243,9 +260,16 @@ async def test_landuse_overlay_preserves_prices(client, snapshot, monkeypatch):
     land = response.json()["results"]["landuse"]
     for item in land["classes"]:
         assert sum(item["osm_ha"].values()) == pytest.approx(item["area_ha"])
-        assert ("loss" in item) == (item["code"] in {5, 11, 12})
+        assert ("loss" in item) == (item["code"] in {2, 5, 11, 12})
     trees = next(item for item in land["classes"] if item["code"] == 2)
     assert trees["osm_ha"]["orchard_palm_hint"] == pytest.approx(991.16, abs=0.01)
+    assert {"unmapped", "forest", "orchard_palm_hint", "residential"} <= trees["osm_ha"].keys()
+    assert trees["loss"] == idr(trees["area_ha"], 91296529) == 476330442409
+    assert trees["pricing_assumption"] == "trees_as_natural_forest"
+    assert land["loss"] == 2003335255959 + trees["loss"]
+    assert any("天然林" in note for note in response.json()["warnings"])
+    assert land["priced_area_ha"] == pytest.approx(sum(i["area_ha"] for i in land["classes"] if "loss" in i))
+    assert land["unpriced_area_ha"] == pytest.approx(sum(i["area_ha"] for i in land["classes"] if "loss" not in i))
     preview = land["tree_preview"]
     assert max(preview["width"], preview["height"]) == 512
     pixels = b64decode(preview["pixels"])
