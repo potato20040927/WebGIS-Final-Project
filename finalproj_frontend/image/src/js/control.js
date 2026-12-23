@@ -2,11 +2,22 @@ function setHint(text) {
   byId('status').textContent = text;
 }
 
+function placeLegend() {
+  const sidebar = byId('sidebar');
+  if (!sidebar.hidden && window.matchMedia('(max-width: 760px)').matches) {
+    byId('layerlist').after(legend);
+  } else {
+    sidebar.before(legend);
+  }
+}
+window.matchMedia('(max-width: 760px)').addEventListener('change', placeLegend);
+
 function showPanel(id) {
   for (const [panel, button] of [['sidebar', 'btn-layers'], ['analysis', 'btn-analysis']]) {
     byId(panel).hidden = id !== panel;
     byId(button).setAttribute('aria-expanded', String(id === panel));
   }
+  placeLegend();
 }
 
 function closeMenus() {
@@ -53,7 +64,10 @@ document.addEventListener('keydown', event => {
   }
 });
 
+let previousZoom;
 function updateZoom() {
+  if (tileZoom() !== previousZoom) updateLegend();
+  previousZoom = tileZoom();
   byId('zoom').textContent = '目前層級 Z' + tileZoom();
 }
 view.on('change:resolution', updateZoom);

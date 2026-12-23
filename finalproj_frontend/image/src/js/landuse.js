@@ -12,8 +12,8 @@ const useNames = {
   unmapped: '無 OSM 覆蓋', unknown: '未標類型', conflict: 'OSM 分類衝突',
 };
 const useColor = key => ({
-  forest: '#14633d', orchard: '#9bb526', farmland: '#e9b43a',
-  conflict: '#b63370', unmapped: '#93a6b3',
+  ...osmColors,
+  unmapped: '#93a6b3',
   orchard_palm_hint: '#067a99', farmland_palm_hint: '#0cacbf',
   orchard_rubber_hint: '#703c93', farmland_rubber_hint: '#a66acc',
 }[key] || '#986441');
@@ -62,6 +62,7 @@ function showLandUse(land) {
     button.onclick = () => {
       const show = !treeLayer.getSource();
       if (show) {
+        treeLayer.set('areas', trees.osm_ha);
         setTreePreview(land.tree_preview);
         section.querySelector('details').open = true;
         section.scrollIntoView({block: 'start'});
@@ -84,7 +85,7 @@ function showLandUse(land) {
   section.append(note);
   if (land.tree_preview) {
     const legend = document.createElement('small');
-    legend.textContent = '僅標示樹木，棕色代表其他用地。色塊為抽樣預覽，面積以完整 10 公尺網格計算。';
+    legend.textContent = '僅標示樹木。色塊為抽樣預覽，面積以完整 10 公尺網格計算。';
     section.append(legend);
   }
   const classes = [...land.classes].sort((a, b) =>

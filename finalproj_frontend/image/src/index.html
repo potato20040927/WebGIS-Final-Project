@@ -11,6 +11,7 @@
   <script defer src="js/map.js"></script>
   <script defer src="js/function.js"></script>
   <script defer src="js/landuse.js"></script>
+  <script defer src="js/legend.js"></script>
   <script defer src="js/draw.js"></script>
   <script defer src="js/control.js"></script>
 </head>
@@ -42,6 +43,10 @@
   </nav>
   <main>
     <div id="map" tabindex="0" aria-label="加里曼丹互動地圖"></div>
+    <details id="legend" hidden>
+      <summary>圖例</summary>
+      <div id="legend-content"></div>
+    </details>
     <aside id="sidebar" hidden>
       <div class="row"><h2>圖層清單</h2><button class="close" aria-label="關閉圖層">×</button></div>
       <div id="zoom"></div>

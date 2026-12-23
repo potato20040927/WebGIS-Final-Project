@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from . import database
 from .analysis import router as analysis_router
+from .cover_tiles import router as cover_router
 from .impact import router as impact_router
 from .layers import router as layers_router
 from .tiles import router as tiles_router
@@ -28,6 +29,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(tiles_router)
+app.include_router(cover_router)
 app.include_router(layers_router)
 app.include_router(analysis_router)
 app.include_router(impact_router)

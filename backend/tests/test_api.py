@@ -96,9 +96,52 @@ async def test_regional_overview_and_detail(client, layer, detail_zoom):
     assert info["min_zoom"] == 5 and info["detail_zoom"] == detail_zoom
     overview = await client.get(f"/api/v1/tiles/{layer}/6/52/32.pbf")
     assert overview.status_code == 200 and layer.encode() in overview.content
+    if layer == "landuse":
+        assert b"fclass" in overview.content and b"forest" in overview.content
     assert (b"cluster_count" in overview.content) == (layer in {"buildings", "fire_events"})
     assert (await client.get(f"/api/v1/tiles/{layer}/4/13/8.pbf")).status_code == 204
     if layer in {"buildings", "fire_events"}:
         xyz = "13/6703/4171" if layer == "buildings" else "9/418/255"
         detail = await client.get(f"/api/v1/tiles/{layer}/{xyz}.pbf")
         assert detail.status_code == 200 and b"cluster_count" not in detail.content
+
+
+@pytest.mark.filterwarnings("ignore::rasterio.errors.NotGeoreferencedWarning")
+async def test_cover_tiles_and_palette(client, tmp_path, monkeypatch):
+    import numpy as np
+    import rasterio
+    from rasterio.io import MemoryFile
+    from rasterio.transform import from_origin
+
+    from app import cover_tiles
+
+    path = tmp_path / "fixture.tif"
+    monkeypatch.setattr(cover_tiles, "COG", path)
+    base = "/api/v1/tiles/landcover/"
+    assert not (await client.get("/api/v1/landcover")).json()["available"]
+    assert (await client.get(base + "14/8192/8192.png")).status_code == 503
+    for xyz in ["4/2/2", "15/0/0", "5/32/0", "5/0/-1"]:
+        assert (await client.get(base + xyz + ".png")).status_code == 422
+
+    # Top-left quadrant of the tile immediately southeast of (0, 0).
+    resolution = 2 * cover_tiles.HALF_WORLD / (1 << 14) / 256
+    with rasterio.open(path, "w", driver="GTiff", crs="EPSG:3857", dtype="uint8",
+                       width=128, height=128, count=1, nodata=0,
+                       transform=from_origin(0, 0, resolution, resolution)) as ds:
+        codes = np.full((128, 128), 2, dtype=np.uint8)
+        codes[4:20, 8:16] = 11
+        ds.write(codes, 1)
+    info = (await client.get("/api/v1/landcover")).json()
+    assert info["available"]
+    assert set(map(int, info["colors"])) == set(range(1, 15))
+    for x in (8192, 8193):
+        response = await client.get(base + f"14/{x}/8192.png")
+        assert response.headers["content-type"] == "image/png"
+        with MemoryFile(response.content) as file, file.open() as png:
+            assert png.colormap(1)[0][3] == 0
+            for key, color in info["colors"].items():
+                assert png.colormap(1)[int(key)] == (*bytes.fromhex(color[1:]), 255)
+            expected = np.zeros((256, 256), dtype=np.uint8)
+            if x == 8192:
+                expected[:128, :128] = codes
+            np.testing.assert_array_equal(png.read(1), expected)

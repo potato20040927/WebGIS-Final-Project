@@ -57,8 +57,11 @@ async function request(path, options = {}) {
   return response.json();
 }
 
-function addLayer({layer: key, available, min_zoom: minZoom, detail_zoom: detailZoom}) {
-  const config = layers[key];
+// Keep display modes separate from the six analysis layer IDs.
+const controls = new Map();
+const landModes = ['landcover', 'landuse', 'combined'];
+let coverInfo, coverLayer, osmLayer;
+function addLayer(key, config, available, sources, detailZoom, target) {
   const row = document.createElement('div');
   row.className = 'layer-row';
   row.style.setProperty('--color', config.color);
@@ -75,63 +78,107 @@ function addLayer({layer: key, available, min_zoom: minZoom, detail_zoom: detail
   label.append(input, name, hint);
   row.append(label);
   byId('layerlist').append(row);
-  if (!available) {
-    hint.textContent = '未匯入';
-    return;
-  }
-  const source = new ol.source.VectorTile({
-    format: new ol.format.MVT(), wrapX: false, tileGrid, zDirection: 1,
-    url: api + '/tiles/' + key + '/{z}/{x}/{y}.pbf',
-  });
-  const layer = new ol.layer.VectorTile({
-    source, visible: input.checked, style: getStyle(key), extent: kalimantanExtent,
-    minZoom: minZoom - 0.01, zIndex: layerNames.indexOf(key) + 1,
-    properties: {key},
-  });
-  map.addLayer(layer);
   let loading = 0;
   let failed = false;
-  const update = () => {
+  function update() {
     hint.classList.toggle('failed', input.checked && failed);
-    if (!input.checked) hint.textContent = '已關閉';
+    if (!available) hint.textContent = '未匯入';
+    else if (!input.checked) hint.textContent = '已關閉';
     else if (failed) hint.textContent = '圖磚載入失敗，請重新勾選';
     else if (loading) hint.textContent = '載入中…';
     else if (tileZoom() < detailZoom) hint.textContent = config.overview + ' · Z' + detailZoom + ' 起顯示細節';
-    else hint.textContent = '已開啟 · 個別圖徵';
-  };
-  source.on('tileloadstart', () => {
-    if (++loading === 1) update();
-  });
-  source.on(['tileloadend', 'tileloaderror'], event => {
-    loading = Math.max(0, loading - 1);
-    if (event.type === 'tileloaderror' && input.checked) {
-      failed = true;
-      setHint(config.title + '圖磚載入失敗，請重新勾選。');
-    }
-    if (!loading || failed) update();
-  });
+    else hint.textContent = config.hint || '已開啟 · 個別圖徵';
+  }
+  controls.set(key, {input, update, detailZoom});
+  for (const source of sources) {
+    source.on('tileloadstart', () => {
+      if (++loading === 1) update();
+    });
+    source.on(['tileloadend', 'tileloaderror'], event => {
+      loading = Math.max(0, loading - 1);
+      if (event.type === 'tileloaderror') {
+        failed = true;
+        if (input.checked) setHint(config.title + '圖磚載入失敗，請重新勾選。');
+      }
+      if (!loading || failed) update();
+    });
+  }
   view.on('change:resolution', update);
   input.onchange = () => {
     closePopup();
     if (input.checked && failed) {
       failed = false;
-      source.refresh();
+      sources.forEach(source => source.refresh());
     }
-    layer.setVisible(input.checked);
+    if (landModes.includes(key)) {
+      for (const other of landModes) {
+        if (other !== key) controls.get(other).input.checked = false;
+        controls.get(other).update();
+      }
+      const mode = input.checked ? key : null;
+      coverLayer?.setVisible(mode === 'landcover' || mode === 'combined');
+      osmLayer.setStyle(osmStyle(mode === 'combined'));
+      osmLayer.setVisible(mode === 'landuse' || mode === 'combined');
+    } else {
+      target.setVisible(input.checked);
+    }
     update();
+    updateLegend(true);
   };
   update();
+}
+
+function addVector({layer: key, available, min_zoom: minZoom, detail_zoom: detailZoom}) {
+  const config = layers[key];
+  const source = new ol.source.VectorTile({
+    format: new ol.format.MVT(), wrapX: false, tileGrid, zDirection: 1,
+    url: api + '/tiles/' + key + '/{z}/{x}/{y}.pbf',
+  });
+  const layer = new ol.layer.VectorTile({
+    source, visible: available && !!config.visible, style: key === 'landuse' ? osmStyle(false) : getStyle(key),
+    extent: kalimantanExtent, minZoom: minZoom - 0.01,
+    zIndex: key === 'provinces' ? 2.5 : layerNames.indexOf(key) + 1, properties: {key},
+  });
+  map.addLayer(layer);
+  if (key !== 'landuse') {
+    addLayer(key, config, available, [source], detailZoom, layer);
+    return;
+  }
+  osmLayer = layer;
+  const raster = coverInfo.available && new ol.source.XYZ({
+    url: api + '/tiles/landcover/{z}/{x}/{y}.png', wrapX: false,
+    minZoom: 5, maxZoom: coverInfo.max_zoom, interpolate: false, transition: 0,
+  });
+  if (raster) {
+    coverLayer = new ol.layer.Tile({source: raster, visible: false, extent: kalimantanExtent,
+      opacity: 0.92, zIndex: 1});
+    map.addLayer(coverLayer);
+  }
+  const caption = document.createElement('div');
+  caption.className = 'land-modes';
+  caption.textContent = '土地圖層 · 擇一顯示';
+  byId('layerlist').append(caption);
+  addLayer('landcover', {title: '土地覆蓋 · 2020', color: '#4b9f65', hint: '已開啟 · 10 公尺網格'},
+    !!raster, raster ? [raster] : []);
+  addLayer(key, config, available, [source], detailZoom);
+  addLayer('combined', {title: '整合土地利用', color: '#067a99', hint: '已開啟 · 網格底色與 OSM 斜紋'},
+    available && !!raster, raster ? [raster, source] : []);
 }
 
 async function initLayers() {
   const connection = byId('connection');
   try {
-    const list = await request('/layers');
-    list.filter(item => layerNames.includes(item.layer)).forEach(addLayer);
-    const count = list.filter(item => item.available).length;
-    connection.textContent = count + ' / ' + layerNames.length + ' 圖層可用';
-    connection.classList.toggle('ready', count === layerNames.length);
-  } catch {
+    const [list, cover] = await Promise.all([
+      request('/layers'), request('/landcover').catch(() => ({available: false})),
+    ]);
+    coverInfo = cover;
+    list.filter(item => layerNames.includes(item.layer)).forEach(addVector);
+    const count = [...controls.values()].filter(item => !item.input.disabled).length;
+    connection.textContent = count + ' / ' + controls.size + ' 圖層可用';
+    connection.classList.toggle('ready', count === controls.size);
+    updateLegend(true);
+  } catch (error) {
+    console.error(error);
     connection.textContent = '圖層連線失敗';
     setHint('無法取得圖層，請確認後端已啟動並重新整理。');
   }
@@ -150,14 +197,25 @@ function closePopup() {
   popup.setPosition(undefined);
 }
 
-function buildPopupElement({layer, id, properties}) {
+function coverLabel(pixel) {
+  if (!coverLayer?.getVisible()) return;
+  const rgba = coverLayer.getData(pixel);
+  if (!rgba?.[3]) return;
+  const hex = '#' + Array.from(rgba.slice(0, 3), v => v.toString(16).padStart(2, '0')).join('');
+  const code = Object.keys(coverInfo.colors).find(id => coverInfo.colors[id] === hex);
+  return code === '9' ? '雲層' : coverNames[code];
+}
+
+function buildPopupElement({layer, id, properties}, cover) {
   const close = document.createElement('button');
   close.textContent = '關閉';
   close.onclick = closePopup;
   const title = document.createElement('strong');
-  title.textContent = layers[layer].title + ' #' + id;
+  title.textContent = layer ? layers[layer].title + ' #' + id : '土地覆蓋 · 2020';
   const table = document.createElement('table');
-  for (const [key, value] of Object.entries(properties)) {
+  const fields = {'2020 圖面取樣': cover};
+  if (layer === 'landuse') fields['OSM 用地'] = properties.classes.map(tag => useNames[tag] || tag).join('、');
+  for (const [key, value] of Object.entries({...fields, ...properties})) {
     if (value == null || value === '') continue;
     const row = table.insertRow();
     row.insertCell().textContent = key;
@@ -169,21 +227,33 @@ function buildPopupElement({layer, id, properties}) {
 map.on('singleclick', async evt => {
   if (mouseInteraction) return;
   closePopup();
-  const hit = map.forEachFeatureAtPixel(evt.pixel, (feature, layer) => ({
+  let hit = map.forEachFeatureAtPixel(evt.pixel, (feature, layer) => ({
     key: layer.get('key'), count: feature.get('cluster_count'), id: feature.getId() ?? feature.get('id'),
-  }), {hitTolerance: 4, layerFilter: layer => !!layer.get('key')});
+  }), {hitTolerance: 4, layerFilter: layer => !!layer.get('key') && layer.get('key') !== 'provinces'});
+  if (!hit) {
+    hit = map.forEachFeatureAtPixel(evt.pixel, feature => ({
+      key: 'provinces', id: feature.get('id'),
+    }), {layerFilter: layer => layer.get('key') === 'provinces'});
+  }
   if (hit?.count) {
     setHint(layers[hit.key].title + '群組共 ' + number(hit.count) + ' 筆，已放大地圖。');
     view.animate({center: evt.coordinate, zoom: tileZoom() + 2, duration: 250});
     return;
   }
-  if (hit?.id == null) return;
+  const cover = coverLabel(evt.pixel);
+  if (hit?.id == null) {
+    if (cover) {
+      buildPopupElement({}, cover);
+      popup.setPosition(evt.coordinate);
+    }
+    return;
+  }
   featureQuery = new AbortController();
   const {signal} = featureQuery;
   try {
     const detail = await request('/features/' + hit.key + '/' + encodeURIComponent(hit.id), {signal});
     if (signal.aborted) return;
-    buildPopupElement(detail);
+    buildPopupElement(detail, cover);
     popup.setPosition(evt.coordinate);
   } catch (error) {
     if (!signal.aborted) setHint(error.message);

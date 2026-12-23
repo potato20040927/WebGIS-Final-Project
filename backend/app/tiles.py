@@ -57,12 +57,15 @@ def render_tile(layer: Layer, z: int, x: int, y: int) -> bytes:
         road_filter = "AND fclass IN ('motorway', 'trunk', 'primary', 'secondary')"
     # The native MVT ID field is numeric. Province ISO codes stay as text properties.
     id_arg = "" if layer == "provinces" else ", 'id'"
+    # A single display category keeps the original feature ID and full detail lookup.
+    category = ("CASE WHEN cardinality(classes) > 1 THEN 'conflict' ELSE classes[1] END AS fclass,"
+                if layer == "landuse" else "")
     query = text(f"""
         WITH bounds AS (
             SELECT ST_TileEnvelope(:z,:x,:y) AS tile,
                    ST_Transform(ST_TileEnvelope(:z,:x,:y,margin => 64.0/4096),4326) AS search
         ), features AS (
-            SELECT id, ST_AsMVTGeom(ST_Transform({shape},3857), tile,4096,64,true) AS geom
+            SELECT id, {category} ST_AsMVTGeom(ST_Transform({shape},3857), tile,4096,64,true) AS geom
             FROM {table} CROSS JOIN bounds
             WHERE geom && search {road_filter}
         )

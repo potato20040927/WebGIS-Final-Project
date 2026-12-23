@@ -188,3 +188,31 @@ tr:nth-child(even) { background: #fcf8e3; }
 .land-use .row { padding: 3px 0; font-size: 13px; }
 .land-use .row span:first-child { padding-left: 5px; }
 .land-use .row span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.land-modes { margin: 11px 0 0; padding: 6px 8px; font-size: 12px; color: #455a64; background: #edf2f4; }
+#legend {
+  position: absolute; z-index: 8; right: 12px; bottom: 32px; max-width: calc(100% - 24px);
+  font-size: 13px; color: #263238; border-radius: 6px; background: #fff;
+  box-shadow: 0 1px 8px #26323838; border: 1px solid #cfd8dc;
+}
+#legend summary { font-size: 14px; font-weight: 600; padding: 8px 12px; cursor: pointer; }
+#legend-content { overflow-y: auto; max-height: min(65dvh, 560px, calc(100dvh - 200px)); overscroll-behavior: contain; }
+#legend section { padding: 8px 12px 10px; border-top: 1px solid #dce3e6; }
+#legend h3 { margin: 0 0 6px; font-size: 13px; color: #455a64; }
+#legend ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; padding: 0; margin: 0; }
+#legend li { display: flex; align-items: center; gap: 6px; min-width: 94px; max-width: 120px; line-height: 1.35; }
+#legend li:only-child { grid-column: span 2; }
+#legend small { display: block; font-size: 12px; margin-top: 7px; }
+#legend i { flex: none; width: 18px; height: 13px; border-radius: 2px; background: var(--ink); border: 1px solid #0002; }
+#legend .hatch { border-color: var(--ink); background: repeating-linear-gradient(135deg,var(--ink) 0 2.5px,white 2.5px 6.36px); }
+#legend .boundary { background: transparent; border: 2px solid var(--ink); }
+#legend .line { height: 3px; }
+#legend .point { width: 11px; height: 11px; margin: 0 4px 0 3px; border-radius: 50%; }
+main:has(#analysis:not([hidden])) #legend { right: auto; left: 12px; bottom: 44px; }
+@media (max-width: 760px) {
+  #legend-content { max-height: 38dvh; }
+  main:has(#analysis:not([hidden])) #legend { right: 8px; left: auto; top: 8px; bottom: auto; }
+  main:has(#analysis:not([hidden])) #legend-content { max-height: 28dvh; }
+  #sidebar #legend { position: static; max-width: 100%; margin-top: 12px; box-shadow: none; }
+  #sidebar #legend-content { max-height: none; }
+}
