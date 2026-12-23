@@ -16,14 +16,13 @@ fitRegion();
 // Match the backend XYZ zoom levels. OpenLayers otherwise uses 512px vector tiles.
 const tileGrid = ol.tilegrid.createXYZ({tileSize: 256, maxZoom: 20});
 const tileZoom = () => tileGrid.getZForResolution(view.getResolution(), 1);
-const city = [114.585, -3.329];
 const layers = {
   provinces: {title: '省界', color: '#12745e', visible: true},
-  landuse: {title: '土地使用 · OSM', color: '#608321', sample: city, zoom: 14},
-  roads: {title: '道路', color: '#975112', overview: '主要道路', sample: city, zoom: 15},
-  buildings: {title: '建築', color: '#324780', overview: '建築群組', sample: city, zoom: 17},
-  pois: {title: '設施', color: '#91278b', overview: '設施位置', sample: city, zoom: 17},
-  fire_events: {title: '歷史火點', color: '#dc4419', overview: '火點群組', sample: [114.29272, 0.04596], zoom: 12},
+  landuse: {title: '土地使用 · OSM', color: '#608321'},
+  roads: {title: '道路', color: '#975112', overview: '主要道路'},
+  buildings: {title: '建築', color: '#324780', overview: '建築群組'},
+  pois: {title: '設施', color: '#91278b', overview: '設施位置'},
+  fire_events: {title: '歷史火點', color: '#dc4419', overview: '火點群組'},
 };
 const layerNames = Object.keys(layers);
 
@@ -121,21 +120,6 @@ function addLayer({layer: key, available, min_zoom: minZoom, detail_zoom: detail
     layer.setVisible(input.checked);
     update();
   };
-  const locate = document.createElement('button');
-  locate.className = 'locate';
-  locate.textContent = '定位';
-  locate.setAttribute('aria-label', '定位' + config.title);
-  locate.onclick = () => {
-    if (!input.checked) input.click();
-    closePopup();
-    showPanel(null);
-    if (config.sample) {
-      view.setCenter(ol.proj.fromLonLat(config.sample));
-      view.setZoom(config.zoom);
-    } else fitRegion();
-    setHint('已定位' + config.title + '，點選圖徵可查看屬性。');
-  };
-  row.append(locate);
   update();
 }
 

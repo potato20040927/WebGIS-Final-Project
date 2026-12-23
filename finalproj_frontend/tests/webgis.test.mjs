@@ -35,6 +35,7 @@ test('Kalimantan map, analysis and failure handling', async t => {
   await provinces;
   await click('圖層');
   assert.equal(await page.getByRole('checkbox').count(), 6);
+  assert.equal(await page.locator('#layerlist button').count(), 0);
   await click('野火分析');
   assert.ok(await page.getByRole('button', {name: '估算損失'}).isDisabled());
   await click('關閉分析');
@@ -164,10 +165,10 @@ test('overview and individual features use the map zoom and respond to the layer
   assert.ok((await map.boundingBox()).height > 650);
   assert.ok(await page.locator('#analysis').isHidden());
   const layers = [
-    ['土地使用 · OSM', 'landuse', 14], ['道路', 'roads', 15],
-    ['設施', 'pois', 17], ['建築', 'buildings', 17], ['歷史火點', 'fire_events', 12],
+    ['土地使用 · OSM', 'landuse', 5], ['道路', 'roads', 10],
+    ['設施', 'pois', 13], ['建築', 'buildings', 13], ['歷史火點', 'fire_events', 9],
   ];
-  for (const [label, key, detail] of layers) {
+  for (const [label, key] of layers) {
     await click('全區');
     await click('圖層');
     const zoom = Number((await page.locator('#zoom').innerText()).split('Z')[1]);
@@ -184,11 +185,23 @@ test('overview and individual features use the map zoom and respond to the layer
     assert.ok(!before.equals(await rendered.screenshot()), label + ' should change the map');
     await checkbox.uncheck();
     assert.ok(!await checkbox.isChecked());
-    const individual = tileAt(detail);
-    await click('定位' + label);
-    assert.ok((await (await individual).body()).length > 0);
-    await click('圖層');
-    assert.ok(await checkbox.isChecked());
+    assert.equal(await page.locator('#zoom').innerText(), '目前層級 Z' + zoom);
+  }
+
+  // Use the existing analysis example to reach street zoom without moving the map on toggle.
+  await click('編輯 ▾');
+  await click('載入範例');
+  await click('圖層');
+  const streetZoom = Number((await page.locator('#zoom').innerText()).split('Z')[1]);
+  for (const [label, key, detail] of layers) {
+    const checkbox = page.getByRole('checkbox', {name: label, exact: true});
+    assert.ok(streetZoom >= detail);
+    // Empty tiles (204) are expected where the example has no matching features.
+    const individual = page.waitForResponse(r =>
+      r.url().includes('/api/v1/tiles/' + key + '/' + streetZoom + '/') && r.ok());
+    await checkbox.check();
+    await individual;
+    await page.locator('.layer-row').filter({has: checkbox}).getByText('已開啟 · 個別圖徵').waitFor();
     await checkbox.uncheck();
   }
   assert.deepEqual(errors, []);
