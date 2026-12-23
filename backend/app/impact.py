@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 
 from .analysis import IntersectionRequest, LayerResult, measure_layer, validated_area
@@ -30,6 +30,7 @@ class ImpactRequest(IntersectionRequest):
         "include_feature_ids": True, "limit": 5,
     }]})
     damage_level: Literal["complete"] = "complete"
+    include_tree_preview: bool = Field(False, strict=True, description="附上樹木像元與 OSM 套疊的地圖預覽")
 
 
 class Rates(BaseModel):
@@ -55,6 +56,17 @@ class LandClass(BaseModel):
     area_ha: float
     category: str | None = None
     loss: int | None = None
+    osm_ha: dict[str, float] | None = Field(
+        None, description="該網格類別依 OSM 用地細分的公頃數。unmapped 為未覆蓋，conflict 為不同分類重疊。"
+    )
+
+
+class TreePreview(BaseModel):
+    extent: tuple[float, float, float, float]
+    width: int
+    height: int
+    tags: list[str]
+    pixels: str
 
 
 class LandLoss(BaseModel):
@@ -63,6 +75,7 @@ class LandLoss(BaseModel):
     unpriced_area_ha: float
     nodata_area_ha: float
     classes: list[LandClass]
+    tree_preview: TreePreview | None = None
     loss: int
 
 
@@ -158,24 +171,36 @@ def costs() -> Rates:
              responses={503: {"description": "所需資料或單價未就緒"},
                         504: {"description": "查詢逾時"}})
 def impact(request: ImpactRequest) -> ImpactResponse:
-    """圈內建築占地、合資格道路及指定農地按全損計價。landuse 採 2020 土地覆蓋網格。
+    """圈內建築占地、合資格道路及指定農地按全損計價。landuse 依 2020 網格計價，以 OSM 細分面積。
     設施、火點和省界只作統計。結果不代表實際災損或火勢預測。
     """
     warnings = ["假設研究區內的圈選範圍全部燃燒，沒有推算實際火場或發生機率。"]
     if not {"buildings", "roads", "landuse"}.intersection(request.layers):
         raise HTTPException(422, "請至少選取一個可估價圖層（buildings、roads、landuse）。")
     results = ImpactResults()
+    overlay = None
     with map_connection() as conn:
         area = validated_area(conn, request.geometry)
         required = set(request.layers) - {"landuse"}
         if "landuse" in request.layers:
             required.add("provinces")
-        missing = required - imported_layers(conn)
+        available = imported_layers(conn)
+        missing = required - available
         if missing:
             raise HTTPException(503, "圖層尚未匯入：" + ", ".join(sorted(missing)))
         rates = load_rates(conn)
         if "landuse" in request.layers:
+            try:
+                from .landcover import read_landcover
+                from .landuse import Overlay, load_polygons
+            except ImportError as exc:
+                raise HTTPException(503, "土地覆蓋分析套件尚未安裝，請重建 API 容器。") from exc
             geometry, legend = raster_inputs(conn, area)
+            if "landuse" in available:
+                overlay = Overlay(load_polygons(conn, area) if geometry["coordinates"] else [],
+                                  preview=request.include_tree_preview)
+            else:
+                warnings.append("OSM 土地使用尚未匯入，本次僅提供網格分類。")
         for layer in request.layers:
             if layer == "landuse":
                 continue
@@ -195,12 +220,15 @@ def impact(request: ImpactRequest) -> ImpactResponse:
                 setattr(results, layer, measurement)
     # Release the DB connection before reading the local COG.
     if "landuse" in request.layers:
-        try:
-            from .landcover import read_landcover
-        except ImportError as exc:
-            raise HTTPException(503, "土地覆蓋分析套件尚未安裝，請重建 API 容器。") from exc
-        areas = read_landcover(geometry)
+        areas = read_landcover(geometry, overlay)
         results.landuse = land_loss(areas, legend, rates)
+        # Enrich the original classes only after pricing. No OSM subtotal is added.
+        if overlay is not None:
+            for item in results.landuse.classes:
+                item.osm_ha = overlay.breakdown(item.code, item.area_ha)
+            preview = overlay.tree_preview()
+            if preview:
+                results.landuse.tree_preview = TreePreview(**preview)
         if not areas:
             warnings.append("範圍內沒有土地覆蓋像元中心，無法據此判定土地無損失。")
         if results.landuse.unpriced_area_ha or results.landuse.nodata_area_ha:

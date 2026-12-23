@@ -33,7 +33,8 @@ byId('btn-analysis').onclick = () => showPanel(byId('analysis').hidden ? 'analys
 for (const button of document.querySelectorAll('.close')) button.onclick = () => showPanel(null);
 byId('home').onclick = () => { stopDrawing(); showPanel(null); fitRegion(); setHint('加里曼丹五省全區'); };
 byId('draw').onclick = drawFeature;
-byId('example').onclick = loadExample;
+byId('example').onclick = () => loadExample();
+byId('land-example').onclick = () => loadExample(true);
 byId('clear').onclick = () => setSelection(null);
 byId('impact').onclick = () => analyze('impact');
 byId('intersect').onclick = () => analyze('intersect');

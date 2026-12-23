@@ -57,7 +57,28 @@ test('Kalimantan map, analysis and failure handling', async t => {
   assert.ok((await large.json()).results.landuse);
   await check('已計價資產潛在損失');
 
+  await edit('載入農林範例');
+  await click('估算損失');
+  const trees = output.locator('.land-use details[open]');
+  await trees.getByText('果園（名稱提及油棕）', {exact: true}).waitFor();
+  await trees.getByText('森林', {exact: true}).waitFor();
+  await trees.getByText('無 OSM 覆蓋', {exact: true}).waitFor();
+  const toggle = output.locator('.land-use button');
+  await toggle.scrollIntoViewIfNeeded();
+  await page.waitForLoadState('networkidle');
+  const map = page.locator('#map .ol-layers');
+  const before = await map.screenshot();
+  await click('在地圖顯示樹木細分');
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  await page.waitForFunction(() => treeLayer.getSource()?.getImageExtent()?.length === 4);
+  await page.waitForLoadState('networkidle');
+  assert.notDeepEqual(await map.screenshot(), before);
+  if (process.env.OVERLAY_SCREENSHOT) await page.screenshot({path: process.env.OVERLAY_SCREENSHOT});
+  await click('隱藏樹木細分');
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  await click('在地圖顯示樹木細分');
   await edit('載入範例');
+  assert.equal(await page.evaluate(() => treeLayer.getSource()), null);
   await click('圖層');
   const buildings = tile('buildings');
   await page.getByRole('checkbox', {name: '建築'}).check();

@@ -42,6 +42,7 @@ function showImpact({price_year, currency, total_loss, results, warnings}, struc
       '2020 土地覆蓋網格 · 計價 ' + number(landuse.priced_area_ha) + ' ha');
     line('small', '未計價 ' + number(landuse.unpriced_area_ha) + ' ha · 無資料 ' + number(landuse.nodata_area_ha) + ' ha');
     line('p', '另有 ' + number(pois.count) + ' 處設施、' + number(fire_events.count) + ' 筆歷史火點，均不加價。');
+    showLandUse(landuse);
   }
   warnings.forEach(message => line('p', message, 'warning'));
 }
@@ -61,6 +62,7 @@ function showIntersection({results}) {
 
 function resetResults() {
   analysisQuery?.abort();
+  treeLayer.setSource(null);
   output.replaceChildren(...introduction.cloneNode(true).childNodes);
 }
 
@@ -69,6 +71,7 @@ async function analyze(mode, structuresOnly = false) {
   const feature = drawSource.getFeatures()[0];
   if (!feature) return;
   analysisQuery?.abort();
+  treeLayer.setSource(null);
   analysisQuery = new AbortController();
   const {signal} = analysisQuery;
   output.replaceChildren();
@@ -84,6 +87,7 @@ async function analyze(mode, structuresOnly = false) {
       body: JSON.stringify({
         geometry: toGeoJSON(feature), layers: structuresOnly ? ['buildings', 'roads'] : layerNames,
         include_feature_ids: false,
+        ...(mode === 'impact' && !structuresOnly ? {include_tree_preview: true} : {}),
       }),
     });
     if (signal.aborted) return;

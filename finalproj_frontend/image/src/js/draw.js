@@ -47,14 +47,22 @@ function drawFeature() {
   map.addInteraction(mouseInteraction);
 }
 
-function loadExample() {
+function loadExample(agriculture = false) {
   const feature = new ol.format.GeoJSON().readFeature({
     type: 'Polygon',
-    coordinates: [[[114.584, -3.33], [114.586, -3.33], [114.586, -3.328],
-                   [114.584, -3.328], [114.584, -3.33]]],
+    coordinates: [agriculture
+      ? [[117, 2.22], [117.12, 2.22], [117.12, 2.34], [117, 2.34], [117, 2.22]]
+      : [[114.584, -3.33], [114.586, -3.33], [114.586, -3.328],
+         [114.584, -3.328], [114.584, -3.33]]],
   }, {dataProjection: 'EPSG:4326', featureProjection: view.getProjection()});
   setSelection(feature);
-  view.fit(feature.getGeometry(), {padding: [70, 48, 70, 48], maxZoom: 18});
+  const padding = [70, 48, 70, 48];
+  if (agriculture) {
+    // Keep the preview clear of the results panel on desktop and mobile.
+    if (window.matchMedia('(max-width: 760px)').matches) padding[2] = map.getSize()[1] * 0.48 + 16;
+    else padding[1] += byId('analysis').offsetWidth;
+  }
+  view.fit(feature.getGeometry(), {padding, maxZoom: 18});
 }
 
 function measure(action) {
