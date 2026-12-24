@@ -48,6 +48,18 @@ async def test_tile_limits(client):
     assert (await client.get("/api/v1/tiles/buildings/5/1/1.pbf")).status_code == 204
 
 
+@pytest.mark.skipif(not database.settings.building_centers, reason="Cloud overview cache only")
+async def test_cloud_building_overviews_count_each_footprint_once():
+    from sqlalchemy import text
+
+    with database.engine.connect() as conn:
+        expected = conn.scalar(text("SELECT kept_count FROM catalog.imports WHERE layer='buildings'"))
+        rows = conn.execute(text("""
+            SELECT z, sum(cluster_count) FROM display.building_cells GROUP BY z
+        """))
+        assert dict(rows.all()) == {z: expected for z in (5, 6, 7)}
+
+
 async def test_tile_response(client, monkeypatch):
     from app import tiles
 

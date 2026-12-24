@@ -5,34 +5,43 @@ from fastapi import APIRouter, HTTPException, Path, Response
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from .database import engine
+from .database import engine, settings
 from .layers import SOURCES, Layer
 
 router = APIRouter(prefix="/api/v1/tiles", tags=["Map"])
 MVT = "application/vnd.mapbox-vector-tile"
 
 
-def overview_sql(layer: Layer) -> str:
+def overview_sql(layer: Layer, *, cached_centers: bool = False) -> str:
     """One symbol per occupied cell. Counts are for display only, never feature IDs."""
     if layer == "buildings":
         # Represent a footprint by the centre of its envelope, not every intersected tile.
         position = "(ST_XMin(geom)+ST_XMax(geom))/2 AS lon, (ST_YMin(geom)+ST_YMax(geom))/2 AS lat"
     else:
         position = "ST_X(geom) AS lon, ST_Y(geom) AS lat"
-    return f"""
-        WITH bounds AS (
-            SELECT ST_TileEnvelope(:z,:x,:y) AS tile,
-                   ST_Transform(ST_TileEnvelope(:z,:x,:y),4326) AS box
+    cells = f"""
+        limits AS MATERIALIZED (
+            SELECT ST_XMin(box) AS west, ST_XMax(box) AS east,
+                   ST_YMin(box) AS south, ST_YMax(box) AS north FROM bounds
         ), points AS MATERIALIZED (
             SELECT {position} FROM {SOURCES[layer].table}, bounds WHERE geom && box
         ), cells AS (
             SELECT count(*) AS cluster_count, avg(lon) AS lon, avg(lat) AS lat
-            FROM points, bounds
-            WHERE lon >= ST_XMin(box) AND lon < ST_XMax(box)
-              AND lat >= ST_YMin(box) AND lat < ST_YMax(box)
-            GROUP BY width_bucket(lon,ST_XMin(box),ST_XMax(box),16),
-                     width_bucket(lat,ST_YMin(box),ST_YMax(box),16)
-        ), features AS (
+            FROM points, limits
+            WHERE lon >= west AND lon < east AND lat >= south AND lat < north
+            GROUP BY width_bucket(lon,west,east,16), width_bucket(lat,south,north,16)
+        )
+    """
+    if layer == "buildings" and cached_centers:
+        cells = """cells AS (
+            SELECT cluster_count, lon, lat FROM display.building_cells
+            WHERE z=:z AND x=:x AND y=:y
+        )"""
+    return f"""
+        WITH bounds AS (
+            SELECT ST_TileEnvelope(:z,:x,:y) AS tile,
+                   ST_Transform(ST_TileEnvelope(:z,:x,:y),4326) AS box
+        ), {cells}, features AS (
             SELECT cluster_count, ST_AsMVTGeom(
                 ST_Transform(ST_SetSRID(ST_MakePoint(lon,lat),4326),3857), tile
             ) AS geom FROM cells, bounds
@@ -49,7 +58,9 @@ def render_tile(layer: Layer, z: int, x: int, y: int) -> bytes:
     overview = z < SOURCES[layer].detail_zoom
     if overview and layer in ("buildings", "fire_events"):
         with engine.connect() as conn:
-            return bytes(conn.execute(text(overview_sql(layer)),
+            # Regional groups are prepared once during cloud snapshot restoration.
+            cached = settings.building_centers and layer == "buildings" and z <= 7
+            return bytes(conn.execute(text(overview_sql(layer, cached_centers=cached)),
                          {"layer": layer, "z": z, "x": x, "y": y}).scalar_one())
     shape = "ST_PointOnSurface(geom)" if overview and layer == "pois" else "geom"
     road_filter = ""

@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     db_user: str = "webgis_app"
     app_db_password: SecretStr
     cors_origins: list[str] = []
+    building_centers: bool = False
 
     @property
     def database_url(self) -> URL:
