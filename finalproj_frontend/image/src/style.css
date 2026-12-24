@@ -1,4 +1,6 @@
 /* ===== 基本設置 ===== */
+html:not([data-map-only]) .map-only, html[data-map-only] .with-api { display: none; }
+html[data-map-only] #connection { border: 1px solid #90a4ae; border-radius: 4px; padding: 3px 7px; }
 html, body {
   margin: 0;
   height: 100%;

@@ -1,0 +1,10 @@
+{
+  "name": "kalimantan-webgis",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "ol": "10.3.1"
+  }
+}

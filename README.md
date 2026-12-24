@@ -2,7 +2,24 @@
 
 在 OpenLayers 地圖上圈選加里曼丹五省內的區域，查詢圖徵交集，或試算全燒情境下的潛在損失。Docker Compose 一起啟動前端、FastAPI、PostgreSQL 17、PostGIS 與 pgAdmin。
 
-## 組員第一次啟動
+## Vercel 地圖展示版
+
+線上版提供 OpenStreetMap 底圖、繪製範圍、兩個範例、距離和面積量測。專題圖層、損失估算及交集查詢尚未開放。需要完整分析功能時，請依下方步驟啟動 Docker 版。
+
+Vercel 透過 GitHub 連接本專案，以 `main` 為正式分支。前端變更合併到 `main` 後會觸發建置，成功後更新正式網址。其他分支可用來預覽。Vercel 的 Root Directory 為 `finalproj_frontend`，建置設定見 [vercel.json](finalproj_frontend/vercel.json)。
+
+要在本機檢查線上版，可用 Node.js 執行以下指令。
+
+```sh
+cd finalproj_frontend
+npm ci --ignore-scripts
+npm run build
+python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
+```
+
+開啟 [本機展示版](http://127.0.0.1:4173/)。建置只輸出頁面、樣式、引用的 JavaScript、OpenLayers 及其授權檔。展示版不呼叫 `/api/`，也不讀取共用資料包。未來接上後端時，需先將 `/api/v1/` 轉送至雲端 API，並在 [建置腳本](finalproj_frontend/build.mjs) 移除 `data-map-only` 標記。Docker 版直接使用原始頁面。
+
+## 組員第一次啟動 Docker 完整版
 
 只需安裝 Git 和 Docker Desktop（Linux 可用 Docker Engine + Compose v2）。先啟動 Docker，並為映像檔、資料包、資料庫及還原暫存留出數 GB 空間。主機不用安裝 PostgreSQL、PostGIS、Python 或 pgAdmin。
 

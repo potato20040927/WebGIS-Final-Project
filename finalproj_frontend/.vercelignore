@@ -1,0 +1,5 @@
+image/src/data/
+tests/
+dist/
+node_modules/
+.env*

@@ -1,4 +1,5 @@
 const byId = id => document.getElementById(id);
+const mapOnly = document.documentElement.hasAttribute('data-map-only');
 const api = '/api/v1';
 const kalimantanExtent = ol.proj.transformExtent(
   [108.5, -5.2, 119.2, 4.5], 'EPSG:4326', 'EPSG:3857'
@@ -163,6 +164,11 @@ function addVector({layer: key, available, min_zoom: minZoom, detail_zoom: detai
 
 async function initLayers() {
   const connection = byId('connection');
+  if (mapOnly) {
+    connection.textContent = '地圖展示版';
+    setHint('可繪製範圍與量測，專題圖層及分析尚未開放。');
+    return;
+  }
   try {
     const [list, cover] = await Promise.all([
       request('/layers'), request('/landcover').catch(() => ({available: false})),
