@@ -98,8 +98,15 @@ test('Kalimantan map, analysis and failure handling', async t => {
   const sampleResponse = await sample;
   assert.equal(sampleResponse.status(), 200, await sampleResponse.text());
   assert.deepEqual(sampleResponse.request().postDataJSON().geometry.coordinates[0][0], [114.584, -3.33]);
-  assert.equal((await sampleResponse.json()).total_loss, 154881588977);
-  await check('154,881,588,977 IDR');
+  const {total_loss: total, results} = await sampleResponse.json();
+  // PostGIS geography area differs by a fraction of a cm² on arm64 and amd64.
+  assert.equal(results.buildings.count, 125);
+  assert.equal(results.roads.count, 12);
+  assert.ok(Math.abs(results.buildings.affected_area_m2 - 17870.91095) < 0.0001);
+  assert.equal(total, results.buildings.loss + results.roads.loss + results.landuse.loss);
+  assert.ok(Math.abs(total - 154881588977) <= 1000);
+  const sampleLabel = total.toLocaleString('en-US') + ' IDR';
+  await check(sampleLabel);
   await check('125 棟');
   await check('12 段');
   if (process.env.SCREENSHOT) {
@@ -160,7 +167,7 @@ test('Kalimantan map, analysis and failure handling', async t => {
   await page.setViewportSize({width: 390, height: 844});
   await edit('載入範例');
   await click('估算損失');
-  await check('154,881,588,977 IDR');
+  await check(sampleLabel);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.getByText('量測 ▾').click();
   await click('兩點距離');
@@ -169,11 +176,11 @@ test('Kalimantan map, analysis and failure handling', async t => {
   await page.mouse.click(mobileMap.x + 180, mobileMap.y + 220);
   await page.getByText('長度約').waitFor();
   await click('野火分析');
-  await check('154,881,588,977 IDR');
+  await check(sampleLabel);
   await edit('繪製多邊形');
   await page.keyboard.press('Escape');
   await click('野火分析');
-  await check('154,881,588,977 IDR');
+  await check(sampleLabel);
   assert.deepEqual(errors, []);
 });
 

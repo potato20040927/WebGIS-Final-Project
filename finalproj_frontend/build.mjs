@@ -1,4 +1,4 @@
-// The Docker site serves image/src directly. Only the static build runs in map-only mode.
+// Docker and Vercel proxy /api. A standalone static server has no backend.
 import {copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
@@ -19,7 +19,10 @@ try {
   for (const file of ['dist/ol.js', 'ol.css', 'LICENSE.md']) {
     await copyFile('node_modules/ol/' + file, out + '/vendor/' + file.split('/').pop());
   }
-  await writeFile(out + '/index.html', html.replace('<html lang="zh-Hant">', '<html lang="zh-Hant" data-map-only>'));
+  const page = process.env.WEBGIS_API_ENABLED === '1'
+    ? html
+    : html.replace('<html lang="zh-Hant">', '<html lang="zh-Hant" data-map-only>');
+  await writeFile(out + '/index.html', page);
   await rm('dist', {recursive: true, force: true});
   await rename(out, 'dist');
 } finally {

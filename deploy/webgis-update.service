@@ -1,0 +1,9 @@
+[Unit]
+Description=Update WebGIS API after GitHub checks
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/webgis/deploy/update-api.sh
+TimeoutStartSec=15min

@@ -1,0 +1,27 @@
+{$API_SITE} {
+	header -Server
+	encode gzip
+
+	@analysis {
+		method POST
+		path /api/v1/analysis/impact /api/v1/analysis/intersect
+	}
+	handle @analysis {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy analysis-api:8000 {
+			unhealthy_request_count 2
+		}
+	}
+
+	@read {
+		method GET HEAD
+		path /api/v1/health /api/v1/costs /api/v1/layers /api/v1/features/* /api/v1/landcover /api/v1/tiles/*
+	}
+	handle @read {
+		reverse_proxy api:8000
+	}
+
+	respond 404
+}

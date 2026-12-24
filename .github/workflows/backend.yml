@@ -1,0 +1,29 @@
+name: Backend checks
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Validate the deployment without the private data package
+        run: |
+          API_SITE=api.example.org docker compose -f compose.yaml -f compose.gcp.yaml config --quiet
+          bash -n deploy/setup-vm.sh
+          bash -n deploy/update-api.sh
+          python3 -m unittest database.bootstrap.test_prepare
+          docker build -t webgis-test backend
+          docker run --rm -e APP_DB_PASSWORD=ci webgis-test python -m pytest -q -p no:cacheprovider \
+            tests/test_landuse.py tests/test_impact.py::test_trees_crop_palm_and_no_double_pricing \
+            tests/test_impact.py::test_trees_use_configured_rate_and_require_it \
+            tests/test_impact.py::test_raster_area_hole_nodata_and_strips
