@@ -74,6 +74,7 @@ function resetResults() {
 }
 
 async function analyze(mode, structuresOnly = false) {
+  if (mapOnly) return;
   stopDrawing();
   const feature = drawSource.getFeatures()[0];
   if (!feature) return;

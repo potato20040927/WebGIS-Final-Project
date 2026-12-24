@@ -23,11 +23,13 @@ function setSelection(feature) {
   resetResults();
   drawSource.clear();
   if (feature) drawSource.addFeature(feature);
-  for (const id of ['clear', 'impact', 'intersect']) byId(id).disabled = !feature;
+  byId('clear').disabled = !feature;
+  for (const id of ['impact', 'intersect']) byId(id).disabled = mapOnly || !feature;
   byId('selection').textContent = feature
     ? '圈選面積約 ' + number(ol.sphere.getArea(feature.getGeometry()) / 10000) + ' 公頃'
     : '從「編輯」繪製多邊形或載入範例。';
-  setHint(feature ? '範圍已選取，可估算損失或查詢交集。' : '已清除分析範圍。');
+  const selectedHint = mapOnly ? '範圍已選取，可查看圈選面積。' : '範圍已選取，可估算損失或查詢交集。';
+  setHint(feature ? selectedHint : '已清除分析範圍。');
   showPanel(feature ? 'analysis' : null);
   byId('analysis').scrollTop = 0;
 }

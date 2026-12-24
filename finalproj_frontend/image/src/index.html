@@ -51,8 +51,14 @@
       <div class="row"><h2>圖層清單</h2><button class="close" aria-label="關閉圖層">×</button></div>
       <div id="zoom"></div>
       <div id="layerlist"></div>
-      <p>勾選只影響地圖顯示，不會改變交集或估價結果。</p>
-      <p>圓點大小代表群組筆數，點選可放大。歷史火點為 2022–2026 年每年 8–10 月觀測。</p>
+      <div class="map-only">
+        <p>目前顯示 OpenStreetMap 底圖。</p>
+        <p class="warning">省界、土地、道路、設施、建築與歷史火點等專題圖層尚未開放。</p>
+      </div>
+      <div class="with-api">
+        <p>勾選只影響地圖顯示，不會改變交集或估價結果。</p>
+        <p>圓點大小代表群組筆數，點選可放大。歷史火點為 2022–2026 年每年 8–10 月觀測。</p>
+      </div>
     </aside>
     <aside id="analysis" aria-label="野火情境分析" hidden>
       <div class="row"><h2>野火情境分析</h2><button class="close" aria-label="關閉分析">×</button></div>
@@ -62,9 +68,15 @@
         <button id="intersect" disabled>查詢交集</button>
       </div>
       <section id="output" aria-live="polite">
-        <h2>全燒情境</h2>
-        <p>假設圈內全部燃燒，估算建築、道路、假設林地、農作物與油棕的潛在損失。所有樹木均按天然林單價計價。</p>
-        <p>查詢交集可查看六個向量圖層的統計。圖層顯示設定不影響分析範圍。</p>
+        <div class="map-only">
+          <h2>分析功能尚未開放</h2>
+          <p>此版本可繪製範圍、載入範例及量測距離與面積。損失估算和交集查詢需等後端上線。</p>
+        </div>
+        <div class="with-api">
+          <h2>全燒情境</h2>
+          <p>假設圈內全部燃燒，估算建築、道路、假設林地、農作物與油棕的潛在損失。所有樹木均按天然林單價計價。</p>
+          <p>查詢交集可查看六個向量圖層的統計。圖層顯示設定不影響分析範圍。</p>
+        </div>
       </section>
     </aside>
   </main>
